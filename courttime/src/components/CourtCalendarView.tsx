@@ -56,6 +56,8 @@ const SUB_SLOT_HEIGHT = 25;       // 30-min row height (desktop)
 const TIME_COL_WIDTH = 72;
 const COURT_COL_WIDTH = 180;
 const HEADER_HEIGHT = 38;
+/** Court type dropdown value for "no filter" (never a real type: those are trimmed, lowercased labels). */
+const ALL_COURT_TYPES = '__ALL__';
 /** Hold this long before a phone touch arms drag-to-book, so a slow-starting swipe still scrolls. */
 const MOBILE_DRAG_ARM_DELAY_MS = 400;
 const MOBILE_MOVEMENT_THRESHOLD_PX = 8;
@@ -3417,27 +3419,17 @@ export function CourtCalendarView() {
             </div>
 
             <div className="hidden md:block">
-              {/* Top Row: Facility Name, Court Type Filter, Courts, Zoom, Bell */}
-              <div className="flex flex-wrap items-center justify-between gap-2 md:gap-3">
-                <div className="flex flex-wrap items-center gap-2 md:gap-3">
-                  <h3 className="text-base md:text-lg font-medium w-full md:w-auto">{currentFacility?.name}</h3>
-                  {hasMultipleCourtTypes && (
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-medium text-gray-600 hidden md:inline">Court Type:</span>
-                      <div className="flex gap-1">
-                        {courtTypes.map(type => (
-                          <Button
-                            key={type}
-                            variant={selectedCourtType === type ? 'default' : 'outline'}
-                            size="sm"
-                            onClick={() => { setSelectedCourtType(selectedCourtType === type ? null : type); setUserSetZoom(false); }}
-                          >
-                            {courtTypeLabel(type)}
-                          </Button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
+              {/* Top Row: Facility Name, Courts, Zoom, Text, Bell — the same for every club.
+                  Anything only some clubs have (court types) goes in the bottom row, and a
+                  long name shortens before it pushes the other controls onto a new line. */}
+              <div className="flex items-center justify-between gap-2 md:gap-3">
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 md:gap-3">
+                  <h3
+                    className="min-w-0 max-w-max flex-1 basis-40 truncate text-base md:text-lg font-medium"
+                    title={currentFacility?.name}
+                  >
+                    {currentFacility?.name}
+                  </h3>
 
                   {/* Court Display Count */}
                   <div className="flex items-center gap-2">
@@ -3497,12 +3489,12 @@ export function CourtCalendarView() {
                 </div>
 
                 {/* Right side: Notification Bell — desktop only */}
-                <div className="hidden md:block">
+                <div className="hidden md:block shrink-0">
                   <NotificationBell />
                 </div>
               </div>
 
-              {/* Bottom Row: Facility info, Quick Reserve, Date Navigation */}
+              {/* Bottom Row: Facility info, Quick Reserve, View, Court Type Filter, Date Navigation */}
               <div className="flex flex-wrap items-center justify-between gap-3 mt-2">
                 <div className="flex items-center gap-3">
                   <div className="flex items-center gap-2">
@@ -3561,6 +3553,24 @@ export function CourtCalendarView() {
                         Month
                       </Button>
                     </div>
+                  )}
+
+                  {/* Court type filter — a fixed-width dropdown so any number of types fits */}
+                  {hasMultipleCourtTypes && (
+                    <Select
+                      value={selectedCourtType ?? ALL_COURT_TYPES}
+                      onValueChange={(v) => { setSelectedCourtType(v === ALL_COURT_TYPES ? null : v); setUserSetZoom(false); }}
+                    >
+                      <SelectTrigger size="sm" className="w-[140px]" aria-label="Court type">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={ALL_COURT_TYPES}>All types</SelectItem>
+                        {courtTypes.map(type => (
+                          <SelectItem key={type} value={type}>{courtTypeLabel(type)}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   )}
                 </div>
 

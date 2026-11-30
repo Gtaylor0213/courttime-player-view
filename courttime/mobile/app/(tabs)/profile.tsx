@@ -17,6 +17,7 @@ import {
   ActivityIndicator,
   Modal,
   FlatList,
+  Keyboard,
   Switch,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -115,6 +116,8 @@ export default function ProfileScreen() {
   const [termsAccepted, setTermsAccepted] = useState(false);
   const joinTermsViewportRef = useRef(0);
   const joinTermsContentRef = useRef(0);
+  // Bumped when the sheet closes, so a terms response that lands late is ignored.
+  const joinAttemptRef = useRef(0);
 
   const fetchProfile = useCallback(async () => {
     if (!user) return;
@@ -299,8 +302,17 @@ export default function ProfileScreen() {
   };
 
   const handleRequestJoin = async (facility: { id: string; name: string }) => {
+    const attempt = ++joinAttemptRef.current;
+    Keyboard.dismiss();
+    setRequestingJoin(facility.id);
     const termsRes = await api.get(`/api/facilities/${facility.id}/terms`);
-    const terms = termsRes.success ? (termsRes.data?.terms || null) : null;
+    if (attempt !== joinAttemptRef.current) return;
+    setRequestingJoin(null);
+    if (!termsRes.success) {
+      showAlert('Error', termsRes.error || 'Failed to load facility terms. Please try again.');
+      return;
+    }
+    const terms = termsRes.data?.terms || null;
 
     if (!terms?.contentHtml?.trim()) {
       await submitJoinRequest(facility.id, false);
@@ -319,6 +331,20 @@ export default function ProfileScreen() {
     joinTermsViewportRef.current = 0;
     joinTermsContentRef.current = 0;
     setTermsModalVisible(true);
+  };
+
+  const closeFindFacility = () => {
+    joinAttemptRef.current += 1;
+    setRequestingJoin(null);
+    setShowFindFacility(false);
+    setSearchQuery('');
+    setSearchResults([]);
+  };
+
+  const closeJoinTerms = () => {
+    setTermsModalVisible(false);
+    joinTermsViewportRef.current = 0;
+    joinTermsContentRef.current = 0;
   };
 
   const handleLeaveFacility = (facilityId: string, facilityName: string) => {
@@ -739,11 +765,21 @@ export default function ProfileScreen() {
         )}
       </View>
 
-      {/* Find Facility Modal */}
-      <Modal visible={showFindFacility} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setShowFindFacility(false)}>
+      {/* Find Facility sheet. Terms are a second step in this same Modal: iOS
+          silently refuses to present a sibling Modal while this one is open. */}
+      <Modal
+        visible={showFindFacility}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => {
+          if (termsModalVisible) closeJoinTerms();
+          else closeFindFacility();
+        }}
+      >
+        {!termsModalVisible ? (
         <View style={{ flex: 1, backgroundColor: Colors.background }}>
           <View style={styles.editHeader}>
-            <TouchableOpacity onPress={() => { setShowFindFacility(false); setSearchQuery(''); setSearchResults([]); }} accessibilityRole="button" accessibilityLabel="Close facility search">
+            <TouchableOpacity onPress={closeFindFacility} accessibilityRole="button" accessibilityLabel="Close facility search">
               <Text style={styles.cancelText}>Close</Text>
             </TouchableOpacity>
             <Text style={styles.editTitle}>Find Facility</Text>
@@ -766,6 +802,7 @@ export default function ProfileScreen() {
             <FlatList
               data={searchResults}
               keyExtractor={(item) => item.id}
+              keyboardShouldPersistTaps="handled"
               renderItem={({ item }) => (
                 <View style={{ backgroundColor: Colors.card, borderRadius: BorderRadius.md, padding: Spacing.md, marginBottom: Spacing.sm, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                   <View style={{ flex: 1, marginRight: Spacing.md }}>
@@ -777,7 +814,7 @@ export default function ProfileScreen() {
                   <TouchableOpacity
                     style={{ backgroundColor: Colors.primary, paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm, borderRadius: BorderRadius.md }}
                     onPress={() => handleRequestJoin({ id: item.id, name: item.name })}
-                    disabled={requestingJoin === item.id}
+                    disabled={requestingJoin !== null}
                     accessibilityRole="button"
                     accessibilityLabel={`Request to join ${item.name}`}
                   >
@@ -790,26 +827,11 @@ export default function ProfileScreen() {
             />
           </View>
         </View>
-      </Modal>
-
-      <Modal
-        visible={termsModalVisible}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => {
-          setTermsModalVisible(false);
-          joinTermsViewportRef.current = 0;
-          joinTermsContentRef.current = 0;
-        }}
-      >
+        ) : (
         <View style={{ flex: 1, backgroundColor: Colors.background }}>
           <View style={styles.editHeader}>
             <TouchableOpacity
-              onPress={() => {
-                setTermsModalVisible(false);
-                joinTermsViewportRef.current = 0;
-                joinTermsContentRef.current = 0;
-              }}
+              onPress={closeJoinTerms}
               accessibilityRole="button"
               accessibilityLabel="Close terms and conditions"
             >
@@ -926,6 +948,7 @@ export default function ProfileScreen() {
             </TouchableOpacity>
           </View>
         </View>
+        )}
       </Modal>
 
       {facilities.length > 0 && (

@@ -83,6 +83,10 @@ export function WeekMonthCalendarView({
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(false);
   const [selectedReservation, setSelectedReservation] = useState<Booking | null>(null);
+  // These bookings come without the club's name, which the details, calendar
+  // events and shared message all show.
+  const openReservation = (booking: Booking) =>
+    setSelectedReservation({ ...booking, facilityName: booking.facilityName || facilityName });
 
   const weekStart = useMemo(() => getWeekStart(selectedDate), [selectedDate]);
 
@@ -301,7 +305,7 @@ export function WeekMonthCalendarView({
                       key={booking.id}
                       className={`absolute left-0.5 right-0.5 rounded px-1 py-0.5 overflow-hidden cursor-pointer hover:opacity-80 transition-opacity border border-black/10 ${bgClass}`}
                       style={{ top, height }}
-                      onClick={() => setSelectedReservation(booking)}
+                      onClick={() => openReservation(booking)}
                     >
                       <p className="text-xs font-medium leading-tight truncate text-gray-800">
                         {booking.courtName}
@@ -381,7 +385,7 @@ export function WeekMonthCalendarView({
                       <div
                         key={b.id}
                         className={`text-xs px-1 py-0.5 rounded mb-0.5 truncate ${getBookingTypeBadgeColor(b.bookingType)}`}
-                        onClick={(e) => { e.stopPropagation(); setSelectedReservation(b); }}
+                        onClick={(e) => { e.stopPropagation(); openReservation(b); }}
                         title={`${b.startTime.slice(0, 5)} · ${b.courtName} · ${getBookingTypeLabel(b.bookingType)}`}
                       >
                         <span className="font-medium">{b.startTime.slice(0, 5)}</span>{' '}

@@ -5,7 +5,7 @@
  */
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
-import { Text } from 'react-native';
+import { Share, Text } from 'react-native';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 
 const mockAuth = { user: { id: 'u1', adminFacilities: [] as string[] }, facilityId: 'f1' };
@@ -134,5 +134,41 @@ describe('ReservationSheet', () => {
     const text = allText(await render());
     expect(text).toContain('Players on this reservation');
     expect(text).toContain('Pay after play');
+  });
+
+  it('shares where and when through the phone share sheet, never the gate code or notes', async () => {
+    getSpy.mockImplementation(async (url: string) =>
+      url === '/api/bookings/b1'
+        ? {
+            success: true,
+            data: { booking: { ...booking, bookingDate: '2099-10-02', notes: 'Private note' }, gateCode: '4821#' },
+          }
+        : { success: false, error: 'none' }
+    );
+    const shareSpy = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction' } as never);
+    const tree = await render();
+    expect(allText(tree)).toContain('Gate Code: 4821#');
+    const btn = tree.root.findAll((n) => n.props.accessibilityLabel === 'Share')[0];
+    await act(async () => {
+      btn.props.onPress();
+      await Promise.resolve();
+    });
+    expect(shareSpy).toHaveBeenCalledTimes(1);
+    const { message } = shareSpy.mock.calls[0][0] as { message: string };
+    expect(message).toContain('Court reservation at Demo Club');
+    expect(message).toContain('Court: Court 1');
+    expect(message).toContain('Time: 6:00 PM – 7:00 PM');
+    expect(message).not.toContain('4821');
+    expect(message).not.toContain('Private note');
+    shareSpy.mockRestore();
+  });
+
+  it('does not offer Share on a reservation someone else booked, or one that is not confirmed', async () => {
+    const hasShare = (tree: renderer.ReactTestRenderer) =>
+      tree.root.findAll((n) => n.props.accessibilityLabel === 'Share').length > 0;
+    mockDetail({ bookingDate: '2099-10-02', userId: 'u2' });
+    expect(hasShare(await render())).toBe(false);
+    mockDetail({ bookingDate: '2099-10-02', status: 'pending' });
+    expect(hasShare(await render())).toBe(false);
   });
 });

@@ -13,6 +13,8 @@ import { BOOKING_TYPES, RESERVATION_LABEL_TYPE_KEYS, DEER_LAKE_RESERVATION_TYPE_
 import { BallMachineAccessDialog } from './BallMachineAccessDialog';
 import { SeriesEditDialog } from './SeriesEditDialog';
 import { isSingleDateRule } from '../../shared/utils/recurrence';
+import { canShareReservation } from '../../shared/utils/reservationShare';
+import { ShareReservationButton } from './ShareReservationButton';
 import { SplitPaymentPicker } from './SplitPaymentPicker';
 import { toast } from 'sonner';
 import {
@@ -1443,6 +1445,12 @@ export function ReservationManagementModal({
                     <KeyRound className="h-4 w-4 mr-1" />
                     Ball machine code
                   </Button>
+                )}
+                {canShareReservation(reservation, user?.id) && (
+                  <ShareReservationButton
+                    reservation={reservation}
+                    className="flex-1 sm:flex-none sm:min-w-[100px]"
+                  />
                 )}
                 {canAddToCalendar && (
                   <>

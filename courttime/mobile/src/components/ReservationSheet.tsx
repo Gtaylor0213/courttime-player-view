@@ -6,7 +6,7 @@
  *   - open spots: owner posts / withdraws a spot for other members
  *   - post-play: settlement status and the players on the reservation (add/remove
  *     while unsettled), behind `post_play_settlement` like web
- *   - Add to Calendar / Edit / Cancel
+ *   - Share / Add to Calendar / Edit / Cancel
  *
  * Opens instantly from whatever the caller has (a grid cell or a Home card),
  * then fetches the full record and the sections that apply.
@@ -20,6 +20,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -29,6 +30,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { api } from '../api/client';
 import { reservationEndpoints, bookingSeriesEndpoints } from '../api/endpoints';
 import { isSingleDateRule } from '../../../shared/utils/recurrence';
+import { buildReservationShare, canShareReservation } from '../../../shared/utils/reservationShare';
 import { useAuth } from '../contexts/AuthContext';
 import { useFeatureFlags } from '../contexts/FeatureFlagContext';
 import { FEATURE_FLAGS } from '../../../shared/constants/featureFlags';
@@ -416,6 +418,18 @@ export function ReservationSheet({ booking, visible, onClose, onChanged, onEdit 
     };
   }, [visible, detail?.seriesId]);
 
+  // Opens the phone's own share sheet (Messages, Mail, WhatsApp, AirDrop…).
+  const handleShare = async () => {
+    if (!detail) return;
+    const { title, text } = buildReservationShare(detail);
+    try {
+      // `subject` is the email subject on iOS; Android takes it from `title`.
+      await Share.share({ title, message: text }, { subject: title, dialogTitle: 'Share reservation' });
+    } catch {
+      showAlert('Could not share', 'Sharing is not available right now. Please try again.');
+    }
+  };
+
   const cancelThisBookingOnly = async () => {
     if (!detail || !user) return;
     setBusy('cancel');
@@ -761,6 +775,9 @@ export function ReservationSheet({ booking, visible, onClose, onChanged, onEdit 
             {/* Actions */}
             {canManage ? (
               <View style={styles.actions}>
+                {Platform.OS !== 'web' && canShareReservation(d, user?.id) ? (
+                  <Button title="Share" variant="secondary" onPress={() => void handleShare()} />
+                ) : null}
                 {isOwner && Platform.OS !== 'web' ? (
                   <Button
                     title="Add to Calendar"

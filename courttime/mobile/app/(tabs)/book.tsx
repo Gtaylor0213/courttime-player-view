@@ -213,6 +213,8 @@ export default function BookCourtScreen() {
   /** Avoid applying slot results from a stale availability request after the user picks another court on the grid. */
   const selectedCourtIdRef = useRef<string | null>(null);
   const [courts, setCourts] = useState<Court[]>([]);
+  /** False until the first court list comes back, so the grid shows loading instead of "No courts available". */
+  const [courtsLoaded, setCourtsLoaded] = useState(false);
   // Web's court-type filter above the calendar (null = all courts).
   const [courtTypeFilter, setCourtTypeFilter] = useState<string | null>(null);
   const courtTypes = useMemo(() => getCourtTypes(courts), [courts]);
@@ -526,6 +528,7 @@ export default function BookCourtScreen() {
       setCourts([]);
       setCourtLoadError(res);
     }
+    setCourtsLoaded(true);
   }, [facilityId, selectedDate]);
 
   // ── Fetch time slots ──
@@ -1643,6 +1646,7 @@ export default function BookCourtScreen() {
                   : null
               }
               courts={visibleCourts}
+              courtsLoading={!courtsLoaded}
               selectedDate={selectedDate}
               facilityId={facilityId}
               onBookingSelected={handleCalendarGridSelection}

@@ -41,6 +41,13 @@ const BOOKING_BLOCK_INSET_X = 4;
 const BOOKING_BLOCK_INSET_Y = 2;
 /** Hour rows never shrink below this on short phones; the Book page scrolls instead. */
 const MIN_GRID_VIEWPORT_HEIGHT = 240;
+/**
+ * Space kept above the now line when the grid moves to it. Fixed, not a share of the grid's height:
+ * the height changes while the screen settles, and the line must not shift with it.
+ */
+const NOW_LINE_LEAD = 64;
+/** Repeat the move to the now line this long after the first try, in case the rows weren't laid out yet. */
+const NOW_SCROLL_RETRY_MS = [50, 160, 320, 520, 800, 950];
 const BOOKING_HINT_SEEN_KEY = 'courtCalendar.bookingHintSeen';
 import {
   DEFAULT_BOOKING_DURATION_MINUTES,
@@ -227,6 +234,8 @@ interface DragSelection {
 
 interface Props {
   courts: Court[];
+  /** True until the parent's first court list arrives, so an empty list shows as loading, not "No courts". */
+  courtsLoading?: boolean;
   selectedDate: string;
   facilityId: string;
   onBookingSelected: (court: Court, startTime: string, endTime: string) => void | Promise<void>;
@@ -369,6 +378,7 @@ function BookingBlock({
 
 export function CourtCalendarGrid({
   courts,
+  courtsLoading = false,
   selectedDate,
   facilityId,
   onBookingSelected,
@@ -428,9 +438,14 @@ export function CourtCalendarGrid({
    * (a reload, the line creeping forward, a sideways swipe) never pull anyone back.
    */
   const autoPositionOpenRef = useRef(false);
+  /** Only the newest move to the now line may scroll; older ones' pending retries are dropped. */
+  const nowScrollRunRef = useRef(0);
   const closeAutoPosition = useCallback(() => {
     autoPositionOpenRef.current = false;
+    nowScrollRunRef.current += 1;
   }, []);
+  /** Where the hour rows start when they first appear, so they open on the now line instead of jumping to it. */
+  const initialOffsetRef = useRef<{ x: number; y: number } | null>(null);
   const scrollRef = useRef<ScrollView>(null);
   const courtScrollRef = useRef<ScrollView>(null);
   /** Horizontal offset of the court strip; drives the pinned header row natively so it never lags. */
@@ -546,7 +561,7 @@ export function CourtCalendarGrid({
       setCourtData([]);
       setFacilityDayHours(null);
       setLoadError(null);
-      if (!background) {
+      if (!background && !courtsLoading) {
         setLoading(false);
       }
       return;
@@ -771,7 +786,7 @@ export function CourtCalendarGrid({
     if (!background) {
       setLoading(false);
     }
-  }, [courts, selectedDate, facilityId]);
+  }, [courts, courtsLoading, selectedDate, facilityId]);
 
   useEffect(() => {
     void fetchAvailability();
@@ -844,6 +859,8 @@ export function CourtCalendarGrid({
         : SCREEN_HEIGHT * 0.52;
     return Math.min(gridContentHeight, cap);
   }, [availableHeight, gridContentHeight, gridViewportTop]);
+  /** The rows wait for the real height, so they never appear at the fallback size and then resize. */
+  const gridViewportMeasured = availableHeight == null || gridViewportTop != null;
 
   const formatTimeLabel = (time: string) => {
     const [h, m] = time.split(':').map(Number);
@@ -931,6 +948,36 @@ export function CourtCalendarGrid({
     [canScrollCourts, onInteractionLockChange]
   );
 
+  /** Offset that shows the now line (today) or the first bookable row. */
+  const getNowScrollY = useCallback((): number => {
+    const today = localTodayYmd();
+    const rowIsPast = (rowIndex: number): boolean => {
+      const now = new Date();
+      if (selectedYmd !== today) return selectedYmd < today;
+      const rowTime = timeRows[rowIndex];
+      if (!rowTime) return false;
+      const rowMinutes = parseTimeToMinutesSafe(rowTime);
+      if (rowMinutes === null) return false;
+      const h = Math.floor(rowMinutes / 60);
+      const m = rowMinutes % 60;
+      return h < now.getHours() || (h === now.getHours() && m <= now.getMinutes());
+    };
+
+    const maxOffset = Math.max(0, gridContentHeight - gridViewportHeight);
+    const firstFutureRowIndex = timeRows.findIndex((_, rowIndex) => !rowIsPast(rowIndex));
+    let scrollY: number;
+    if (currentTimeIndicatorY !== null) {
+      scrollY = currentTimeIndicatorY - NOW_LINE_LEAD;
+    } else if (firstFutureRowIndex >= 0) {
+      scrollY = (firstFutureRowIndex - 1) * ROW_HEIGHT;
+    } else {
+      scrollY = selectedYmd === today ? maxOffset : 0;
+    }
+    return Math.min(Math.max(0, scrollY), maxOffset);
+  }, [selectedYmd, timeRows, currentTimeIndicatorY, gridViewportHeight, gridContentHeight]);
+  const getNowScrollYRef = useRef(getNowScrollY);
+  getNowScrollYRef.current = getNowScrollY;
+
   const scrollToCurrentTime = useCallback((options?: { fromUserTap?: boolean; reliable?: boolean }) => {
     if (loading || !scrollRef.current) return;
     if (timeRows.length === 0) return;
@@ -951,42 +998,17 @@ export function CourtCalendarGrid({
       return;
     }
 
-    const rowIsPast = (rowIndex: number): boolean => {
-      const now = new Date();
-      const today = localTodayYmd();
-      if (selectedYmd !== today) return selectedYmd < today;
-      const rowTime = timeRows[rowIndex];
-      if (!rowTime) return false;
-      const rowMinutes = parseTimeToMinutesSafe(rowTime);
-      if (rowMinutes === null) return false;
-      const h = Math.floor(rowMinutes / 60);
-      const m = rowMinutes % 60;
-      return h < now.getHours() || (h === now.getHours() && m <= now.getMinutes());
-    };
-
-    const firstFutureRowIndex = timeRows.findIndex((_, rowIndex) => !rowIsPast(rowIndex));
-    let scrollY: number;
-    if (currentTimeIndicatorY !== null) {
-      const lead = Math.min(ROW_HEIGHT * 2, Math.max(32, gridViewportHeight * 0.12));
-      scrollY = Math.max(0, currentTimeIndicatorY - lead);
-    } else if (firstFutureRowIndex >= 0) {
-      scrollY = Math.max(0, firstFutureRowIndex - 1) * ROW_HEIGHT;
-    } else {
-      const today = localTodayYmd();
-      if (selectedYmd === today) {
-        scrollY = Math.max(0, gridContentHeight - gridViewportHeight);
-      } else {
-        scrollY = 0;
-      }
-    }
-
-    const maxOffset = Math.max(0, gridContentHeight - gridViewportHeight);
-    scrollY = Math.min(Math.max(0, scrollY), maxOffset);
-
+    const run = ++nowScrollRunRef.current;
     const applyScroll = () => {
-      // The retries below land up to a second later; by then the user may have started scrolling.
-      if (!options?.fromUserTap && !autoPositionOpenRef.current) return;
-      scrollRef.current?.scrollTo({ x: 0, y: scrollY, animated: Boolean(options?.fromUserTap) });
+      // Dropped once a newer move starts or the user touches the grid. The offset is worked out now,
+      // not when the retry was queued: retries holding offsets from before and after a resize used
+      // to pull the grid back and forth as the calendar opened.
+      if (run !== nowScrollRunRef.current) return;
+      scrollRef.current?.scrollTo({
+        x: 0,
+        y: getNowScrollYRef.current(),
+        animated: Boolean(options?.fromUserTap),
+      });
     };
 
     // iOS: first scrollTo often runs before native contentSize is final (esp. after date change +
@@ -998,26 +1020,14 @@ export function CourtCalendarGrid({
         requestAnimationFrame(() => {
           requestAnimationFrame(() => {
             applyScroll();
-            setTimeout(applyScroll, 50);
-            setTimeout(applyScroll, 160);
-            setTimeout(applyScroll, 320);
-            setTimeout(applyScroll, 520);
-            setTimeout(applyScroll, 800);
+            NOW_SCROLL_RETRY_MS.forEach((delay) => setTimeout(applyScroll, delay));
           });
         });
       });
     } else {
       applyScroll();
     }
-  }, [
-    loading,
-    selectedYmd,
-    timeRows,
-    currentTimeIndicatorY,
-    gridViewportHeight,
-    gridContentHeight,
-    setScrollLocked,
-  ]);
+  }, [loading, timeRows.length, setScrollLocked]);
 
   scrollToCurrentTimeRef.current = scrollToCurrentTime;
 
@@ -1043,11 +1053,11 @@ export function CourtCalendarGrid({
     const task = InteractionManager.runAfterInteractions(() => {
       requestAnimationFrame(() => {
         scrollToCurrentTime(isToday ? { reliable: true } : undefined);
-        setTimeout(() => scrollToCurrentTime(isToday ? { reliable: true } : undefined), 140);
       });
     });
     return () => task.cancel();
-  }, [loading, scrollToCurrentTime, timeRows.length, selectedYmd]);
+    // getNowScrollY changes when the target does (the grid resized, its rows changed): move there again.
+  }, [loading, scrollToCurrentTime, getNowScrollY, selectedYmd]);
 
   // Get the row end time (next slot or closing)
   const getRowEndTime = useCallback(
@@ -1282,6 +1292,15 @@ export function CourtCalendarGrid({
     [onBookedSlotPress]
   );
 
+  // Set once each time the hour rows appear, then left alone: a changed contentOffset would scroll the grid.
+  const rowsShowing =
+    !loading && !loadError && courts.length > 0 && timeRows.length > 0 && gridViewportMeasured;
+  if (!rowsShowing) {
+    initialOffsetRef.current = null;
+  } else if (!initialOffsetRef.current) {
+    initialOffsetRef.current = { x: 0, y: getNowScrollY() };
+  }
+
   if (loading) {
     return <BookingSkeleton />;
   }
@@ -1378,9 +1397,11 @@ export function CourtCalendarGrid({
         style={[styles.gridScrollViewport, { height: gridViewportHeight }]}
         onLayout={(e) => setGridViewportTop(e.nativeEvent.layout.y)}
       >
+        {rowsShowing && (
         <ScrollView
           ref={scrollRef}
           style={styles.gridScrollFill}
+          contentOffset={initialOffsetRef.current ?? undefined}
           showsVerticalScrollIndicator={false}
           onContentSizeChange={() =>
             scrollToCurrentTime(selectedYmd === localTodayYmd() ? { reliable: true } : undefined)
@@ -1607,6 +1628,7 @@ export function CourtCalendarGrid({
             </Animated.ScrollView>
           </View>
         </ScrollView>
+        )}
         {/* Hint and drag preview float over the last rows instead of taking a row of their own. */}
         {!dragSelection && !bookingHintSeen && (
           <View style={styles.hint} pointerEvents="none">

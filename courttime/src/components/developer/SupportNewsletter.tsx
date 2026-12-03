@@ -435,7 +435,11 @@ export function SupportNewsletter() {
                   <p className="text-xs text-gray-500">
                     Blank line = new paragraph · <code>## Heading</code> · <code>- bullet</code> · <code>**bold**</code> ·{' '}
                     <code>[link text](https://…)</code> · <code>[button: Text](https://…)</code> on its own line ·{' '}
-                    <code>{'{{app-badges}}'}</code> for the store badges
+                    <code>{'{{app-badges}}'}</code> for the store badges · <code>![photo description](https://…/photo.jpg)</code>{' '}
+                    for a photo (wrap it as <code>[![…](…)](https://link)</code> to make it clickable) ·{' '}
+                    <code>{'{{presented-by: Sponsor | https://…/logo.png | https://link}}'}</code> for a sponsor banner ·{' '}
+                    <code>&gt; text</code> lines for a shaded box · <code>---</code> for a divider ·{' '}
+                    <code>[[columns]]</code> … <code>[[next]]</code> … <code>[[end]]</code> for side-by-side columns (they stack on phones)
                   </p>
                 </div>
 

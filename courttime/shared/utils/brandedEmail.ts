@@ -31,9 +31,21 @@ export interface BrandedEmailOptions {
   preheader?: string;
   /** Inner HTML of the white card. */
   bodyHtml: string;
+  /** Width of the email column in px (default 560); it still shrinks to fit phones. */
+  maxWidth?: number;
+  /** Extra CSS for a <style> in the head (e.g. stacking columns on phones). */
+  headCss?: string;
 }
 
-export function wrapInBrandedEmail({ title, preheader, bodyHtml }: BrandedEmailOptions): string {
+export const DEFAULT_EMAIL_WIDTH = 560;
+
+export function wrapInBrandedEmail({
+  title,
+  preheader,
+  bodyHtml,
+  maxWidth = DEFAULT_EMAIL_WIDTH,
+  headCss,
+}: BrandedEmailOptions): string {
   const profileUrl = `${EMAIL_SITE_URL}/profile`;
   const preheaderHtml = preheader
     ? `\n  <div style="display: none; max-height: 0; overflow: hidden;">${preheader}</div>`
@@ -44,10 +56,10 @@ export function wrapInBrandedEmail({ title, preheader, bodyHtml }: BrandedEmailO
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>${title}</title>
+  <title>${title}</title>${headCss ? `\n  <style>${headCss}</style>` : ''}
 </head>
 <body style="margin: 0; padding: 0; background-color: #f3f4f6;">${preheaderHtml}
-  <div style="font-family: Arial, Helvetica, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px 16px;">
+  <div style="font-family: Arial, Helvetica, sans-serif; max-width: ${maxWidth}px; margin: 0 auto; padding: 24px 16px;">
     <div style="background-color: ${BRAND_GREEN}; padding: 20px 24px; border-radius: 10px 10px 0 0;">
       <p style="color: #ffffff; margin: 0; font-size: 22px; font-weight: bold;">CourtTime</p>
     </div>

@@ -26,8 +26,8 @@ import {
 import {
   RESERVATION_TYPE_COLORS,
   RESERVATION_TYPE_LABEL_MAX,
-  parseFacilityReservationTypes,
   reservationTypeColor,
+  reservationTypesFromApiResult,
   type ReservationTypeConfig,
 } from '../../../shared/constants/reservationTypeConfig';
 import { reservationTypeSport } from '../../../shared/constants/bookingTypes';
@@ -106,7 +106,7 @@ export function ReservationTypesCard({ facilityId, courts }: Props) {
         facilityId,
         next.map((t) => ({ key: t.key || undefined, label: t.label, colorId: t.colorId, adminOnly: t.adminOnly, courtIds: t.courtIds })),
       );
-      const data = res?.success ? parseFacilityReservationTypes(res.data) : null;
+      const data = reservationTypesFromApiResult(res);
       if (!data) {
         toast.error(res?.error || 'Could not save reservation types.');
         return false;
@@ -191,7 +191,7 @@ export function ReservationTypesCard({ facilityId, courts }: Props) {
     setSaving(true);
     try {
       const res: any = await adminApi.resetReservationTypes(facilityId);
-      const data = res?.success ? parseFacilityReservationTypes(res.data) : null;
+      const data = reservationTypesFromApiResult(res);
       if (!data) {
         toast.error(res?.error || 'Could not reset reservation types.');
         return;

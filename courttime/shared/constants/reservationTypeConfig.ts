@@ -12,6 +12,7 @@
  * offered, but existing bookings still show its label and color.
  */
 import { FEATURE_FLAGS } from './featureFlags';
+import { unwrapApiPayload } from '../api/core';
 import {
   BOOKING_TYPES,
   BHR_RESERVATION_TYPE_KEYS,
@@ -253,4 +254,13 @@ export function parseFacilityReservationTypes(raw: unknown): FacilityReservation
   const types = parseList(r.types);
   if (!types) return null;
   return { customized: r.customized === true, types, retired: parseList(r.retired) ?? [] };
+}
+
+/**
+ * The list from an API-client result. The client puts the server's whole body
+ * (`{ success, data }`) under `data`, so the list is one level further in.
+ */
+export function reservationTypesFromApiResult(res: unknown): FacilityReservationTypes | null {
+  const r = res as { success?: boolean; data?: unknown } | null | undefined;
+  return r?.success ? parseFacilityReservationTypes(unwrapApiPayload(r.data)) : null;
 }

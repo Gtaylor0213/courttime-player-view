@@ -5,6 +5,7 @@ import {
   RESERVATION_TYPE_COLORS,
   defaultFacilityReservationTypes,
   parseFacilityReservationTypes,
+  reservationTypesFromApiResult,
   reservationTypeDisplay,
   reservationTypeLabel,
   reservationTypesForBooking,
@@ -115,5 +116,19 @@ describe('parseFacilityReservationTypes', () => {
       types: [{ key: 'c_a', label: 'A', colorId: 'blue-100', adminOnly: true, courtIds: ['c1'] }],
       retired: [],
     });
+  });
+});
+
+describe('reservationTypesFromApiResult', () => {
+  const list = { customized: true, types: [{ key: 'match', label: 'Open Play', colorId: 'green-100', adminOnly: false, courtIds: null }], retired: [] };
+
+  it('reads the list from under the API client wrapper', () => {
+    // apiRequest returns { success, data: <server body> }; the server body is { success, data: list }.
+    expect(reservationTypesFromApiResult({ success: true, data: { success: true, data: list } })).toEqual(list);
+  });
+
+  it('is null for a failed request', () => {
+    expect(reservationTypesFromApiResult({ success: false, error: 'nope' })).toBeNull();
+    expect(reservationTypesFromApiResult(undefined)).toBeNull();
   });
 });

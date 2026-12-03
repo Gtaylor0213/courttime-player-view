@@ -17,12 +17,8 @@ import { expandWeeklyDates, normalizeWeekdays, singleDateRule, WEEKDAY_NAMES } f
 import { useCourtTypeFilter } from '../useCourtTypeFilter';
 import { courtTypeLabel, isPadelCourtType } from '../../../shared/constants/courtTypes';
 import { FEATURE_FLAGS } from '../../../shared/constants/featureFlags';
-import {
-  BOOKING_TYPES,
-  DEER_LAKE_RESERVATION_TYPE_KEYS,
-  reservationTypeKeysForCourts,
-  type BookingTypeKey,
-} from '../../../shared/constants/bookingTypes';
+import { reservationTypesForBooking } from '../../../shared/constants/reservationTypeConfig';
+import { useFacilityReservationTypes } from '../../hooks/useFacilityReservationTypes';
 
 interface Member {
   userId: string;
@@ -605,22 +601,30 @@ export function AdminBooking() {
       .catch(() => { if (!cancelled) setFacilityFeatures([]); });
     return () => { cancelled = true; };
   }, [selectedFacility]);
+  // Deer Lake requires a type; other clubs may leave it blank.
   const deerLakeReservationTypes = facilityFeatures.includes(FEATURE_FLAGS.DEER_LAKE_RESERVATION_TYPES);
-  const deerLakeTypeKeys = React.useMemo(
+  const facilityReservationTypes = useFacilityReservationTypes(selectedFacility, facilityFeatures);
+  // Deer Lake and clubs that edited their list pick from the club's types;
+  // everyone else keeps the Match / Lesson / Ball Machine checkboxes.
+  const pickFromClubTypes = deerLakeReservationTypes || facilityReservationTypes.customized;
+  // Only types offered on every selected court. Before a court is picked, the
+  // chosen court type decides.
+  const clubTypeOptions = React.useMemo(
     () =>
-      reservationTypeKeysForCourts(
-        DEER_LAKE_RESERVATION_TYPE_KEYS,
-        allSelectedCourts.length > 0
-          ? allSelectedCourts.map((c) => availableCourts.find((court) => court.id === c.id)?.type)
-          : [selectedCourtType],
-      ),
-    [allSelectedCourts, availableCourts, selectedCourtType],
+      reservationTypesForBooking(facilityReservationTypes.types, {
+        isAdmin: true,
+        courts:
+          allSelectedCourts.length > 0
+            ? allSelectedCourts.map((c) => ({ id: c.id, courtType: availableCourts.find((court) => court.id === c.id)?.type }))
+            : [{ courtType: selectedCourtType }],
+      }),
+    [facilityReservationTypes, allSelectedCourts, availableCourts, selectedCourtType],
   );
   useEffect(() => {
-    if (deerLakeType && !deerLakeTypeKeys.includes(deerLakeType as BookingTypeKey)) {
+    if (deerLakeType && !clubTypeOptions.some((t) => t.key === deerLakeType)) {
       setDeerLakeType('');
     }
-  }, [deerLakeType, deerLakeTypeKeys]);
+  }, [deerLakeType, clubTypeOptions]);
 
   const generateRecurringDates = (): string[] => {
     if (!advancedBooking || recurringDays.length === 0 || !recurringEndDate) {
@@ -782,8 +786,8 @@ export function AdminBooking() {
       if (isMatch) bookingTypes.push('Match');
       if (isLesson) bookingTypes.push('Lesson');
       if (isBallMachine) bookingTypes.push('Ball Machine');
-      const bookingType = deerLakeReservationTypes
-        ? deerLakeType
+      const bookingType = pickFromClubTypes
+        ? deerLakeType || undefined
         : bookingTypes.length > 0 ? bookingTypes.join(', ') : undefined;
 
       // Walk-ins have no user account, so the booking is still owned by the admin's
@@ -1145,16 +1149,16 @@ export function AdminBooking() {
                   )}
                 </div>
 
-                {deerLakeReservationTypes ? (
+                {pickFromClubTypes ? (
                 <div className="flex items-center gap-3">
                   <Label className="min-w-[100px]">Type</Label>
                   <Select value={deerLakeType || undefined} onValueChange={setDeerLakeType}>
                     <SelectTrigger className="flex-1">
-                      <SelectValue placeholder="Select type..." />
+                      <SelectValue placeholder={deerLakeReservationTypes ? 'Select type...' : 'Select type (optional)...'} />
                     </SelectTrigger>
                     <SelectContent>
-                      {deerLakeTypeKeys.map((key) => (
-                        <SelectItem key={key} value={key}>{BOOKING_TYPES[key].label}</SelectItem>
+                      {clubTypeOptions.map((t) => (
+                        <SelectItem key={t.key} value={t.key}>{t.label}</SelectItem>
                       ))}
                     </SelectContent>
                   </Select>

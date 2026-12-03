@@ -34,7 +34,8 @@ import {
   toDateStr,
   type OverviewBooking,
 } from '../../../shared/utils/scheduleOverview';
-import { getBookingTypeLabel } from '../../../shared/constants/bookingTypes';
+import { reservationTypeLabel } from '../../../shared/constants/reservationTypeConfig';
+import { useReservationTypeDisplayList } from '../contexts/reservationTypeDisplay';
 import { Colors, Spacing, FontSize, BorderRadius, FontFamily } from '../constants/theme';
 
 export type OverviewMode = 'week' | 'month';
@@ -211,6 +212,7 @@ function WeekAgenda({
   onSelectDate: (date: string) => void;
 }) {
   const days = getWeekDays(anchorDate);
+  const typeList = useReservationTypeDisplayList();
 
   return (
     <ScrollView style={styles.agenda} contentContainerStyle={styles.agendaContent}>
@@ -246,7 +248,7 @@ function WeekAgenda({
             {dayBookings.slice(0, 4).map((booking, idx) => (
               <Text key={`${ymd}-${idx}`} style={styles.agendaSlot} numberOfLines={1}>
                 {formatOverviewSlotLabel(booking)}
-                {booking.bookingType ? ` · ${getBookingTypeLabel(booking.bookingType)}` : ''}
+                {booking.bookingType ? ` · ${reservationTypeLabel(typeList, booking.bookingType)}` : ''}
               </Text>
             ))}
             {dayBookings.length > 4 ? (

@@ -31,16 +31,8 @@ import { Colors, Spacing, FontSize, BorderRadius, FontFamily } from '../constant
 import { useFeatureFlags } from '../contexts/FeatureFlagContext';
 import { useAuth } from '../contexts/AuthContext';
 import { FEATURE_FLAGS } from '../../../shared/constants/featureFlags';
-import {
-  BHR_RESERVATION_TYPE_KEYS,
-  MEDLOCK_RESERVATION_TYPE_KEYS,
-  DEER_LAKE_RESERVATION_TYPE_KEYS,
-  reservationTypeKeysForCourts,
-  reservationTypeKeysForRole,
-  RESERVATION_LABEL_TYPE_KEYS,
-  getBookingTypeLabel,
-  type BookingTypeKey,
-} from '../../../shared/constants/bookingTypes';
+import { reservationTypesForBooking } from '../../../shared/constants/reservationTypeConfig';
+import { useReservationTypes } from '../contexts/ReservationTypesContext';
 import type { Court, BookingWithDetails } from '../types/database';
 
 interface RuleViolation {
@@ -61,37 +53,39 @@ export function EditBookingModal({ booking, visible, onClose, onSaved }: Props) 
   const { isFeatureEnabled } = useFeatureFlags();
   const { user } = useAuth();
   const isAdmin = !!booking && !!user?.adminFacilities?.includes(booking.facilityId);
-  // Same precedence as the Book tab: Deer Lake replaces the standard list,
-  // BHR appends "Party"; Medlock swaps Group Lesson for Team Practice.
+  // Deer Lake requires a type; other clubs may leave it blank.
   const deerLakeReservationTypes = isFeatureEnabled(FEATURE_FLAGS.DEER_LAKE_RESERVATION_TYPES);
-  // Deer Lake: members only see the types open to everyone; admins get them all.
-  const baseReservationTypeKeys = deerLakeReservationTypes
-    ? reservationTypeKeysForRole(DEER_LAKE_RESERVATION_TYPE_KEYS, isAdmin)
-    : isFeatureEnabled(FEATURE_FLAGS.MEDLOCK_RESERVATION_TYPES)
-      ? MEDLOCK_RESERVATION_TYPE_KEYS
-      : isFeatureEnabled(FEATURE_FLAGS.BHR_RESERVATION_TYPES)
-        ? BHR_RESERVATION_TYPE_KEYS
-        : RESERVATION_LABEL_TYPE_KEYS;
+  // Same list as the Book tab: the club's types; members only see the ones
+  // open to everyone, admins get them all.
+  const { reservationTypes } = useReservationTypes();
+  const baseReservationTypes = useMemo(
+    () => reservationTypesForBooking(reservationTypes.types, { isAdmin, courts: [] }),
+    [reservationTypes, isAdmin],
+  );
   const [editBookingType, setEditBookingType] = useState('');
   const [courts, setCourts] = useState<Court[]>([]);
   const [date, setDate] = useState('');
   const [courtId, setCourtId] = useState('');
-  // Deer Lake: only offer types that fit the chosen court's sport.
-  const reservationTypeKeys = useMemo(
-    () => reservationTypeKeysForCourts(baseReservationTypeKeys, [courts.find((c) => c.id === courtId)?.courtType]),
-    [baseReservationTypeKeys, courts, courtId],
+  // Only offer types available on the chosen court.
+  const reservationTypeOptions = useMemo(
+    () =>
+      reservationTypesForBooking(baseReservationTypes, {
+        isAdmin: true,
+        courts: [{ id: courtId, courtType: courts.find((c) => c.id === courtId)?.courtType }],
+      }),
+    [baseReservationTypes, courts, courtId],
   );
   // Only clear a type the court filter removed; a type that was never in the
   // list (older bookings) is left as it is.
   useEffect(() => {
     if (
       editBookingType &&
-      baseReservationTypeKeys.includes(editBookingType as BookingTypeKey) &&
-      !reservationTypeKeys.includes(editBookingType as BookingTypeKey)
+      baseReservationTypes.some((t) => t.key === editBookingType) &&
+      !reservationTypeOptions.some((t) => t.key === editBookingType)
     ) {
       setEditBookingType('');
     }
-  }, [baseReservationTypeKeys, reservationTypeKeys, editBookingType]);
+  }, [baseReservationTypes, reservationTypeOptions, editBookingType]);
   const [startTime, setStartTime] = useState('');
   const [endTime, setEndTime] = useState('');
   const [showCalendar, setShowCalendar] = useState(false);
@@ -389,14 +383,14 @@ export function EditBookingModal({ booking, visible, onClose, onSaved }: Props) 
               style={styles.typeScroll}
             >
               <View style={styles.typeRow}>
-                {reservationTypeKeys.map((key) => (
+                {reservationTypeOptions.map(({ key, label }) => (
                   <TouchableOpacity
                     key={key}
                     style={[styles.typeChip, editBookingType === key && styles.typeChipSelected]}
                     onPress={() => setEditBookingType(key)}
                     accessibilityRole="button"
                     accessibilityState={{ selected: editBookingType === key }}
-                    accessibilityLabel={`Reservation type ${getBookingTypeLabel(key)}`}
+                    accessibilityLabel={`Reservation type ${label}`}
                   >
                     <Text
                       style={[
@@ -404,7 +398,7 @@ export function EditBookingModal({ booking, visible, onClose, onSaved }: Props) 
                         editBookingType === key && styles.typeChipTextSelected,
                       ]}
                     >
-                      {getBookingTypeLabel(key)}
+                      {label}
                     </Text>
                   </TouchableOpacity>
                 ))}

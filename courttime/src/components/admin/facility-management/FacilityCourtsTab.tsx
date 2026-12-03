@@ -26,6 +26,7 @@ import {
 import { CourtScheduleEditor } from '../CourtScheduleEditor';
 import { SetFeesForAllPanel } from '../SetFeesForAllPanel';
 import { FacilityCourtFormBody } from './FacilityCourtFormBody';
+import { ReservationTypesCard } from '../ReservationTypesCard';
 import type { UseFacilityManagementReturn } from './useFacilityManagement';
 import { parseLocalDate, toDatetimeLocalInput } from '../../../utils/dateUtils';
 import { formatGroupedOperatingHoursSummary } from '../../../../shared/utils/operatingHours';
@@ -35,7 +36,7 @@ type Props = UseFacilityManagementReturn;
 
 export function FacilityCourtsTab(props: Props) {
   const {
-    courts, courtsLoading, loadCourts, editingCourt, setEditingCourt,
+    currentFacilityId, courts, courtsLoading, loadCourts, editingCourt, setEditingCourt,
     isAddingNewCourt, courtSaving, stripeOnboarded, stripeStatusLoading,
     courtAddPromo,
     configuringCourtId, setConfiguringCourtId, courtSchedule, courtScheduleLoading, courtScheduleSaving,
@@ -273,6 +274,8 @@ export function FacilityCourtsTab(props: Props) {
       </CardContent>
     </Card>
   )}
+
+  {currentFacilityId && <ReservationTypesCard facilityId={currentFacilityId} courts={courts} />}
 
   {/* Blackout Periods */}
   <Card>

@@ -52,9 +52,9 @@ const BOOKING_HINT_SEEN_KEY = 'courtCalendar.bookingHintSeen';
 import {
   DEFAULT_BOOKING_DURATION_MINUTES,
   RESERVATION_BLOCK_COLORS,
-  getBookingTypeLabel,
-  getBookingTypeRNColors,
 } from '../../../shared/constants/bookingTypes';
+import { reservationTypeLabel, reservationTypeRNColors } from '../../../shared/constants/reservationTypeConfig';
+import { useReservationTypeDisplayList } from '../contexts/reservationTypeDisplay';
 import {
   RESERVATION_BLOCK_TEXT,
   blackoutBlockTimeRange,
@@ -284,6 +284,8 @@ function BookingBlock({
   width: number;
   height: number;
 }) {
+  // The club's type names and colors (web Court Management).
+  const typeList = useReservationTypeDisplayList();
   const startMinutes = parseTimeToMinutesSafe(booking.startTime);
   const endMinutes = parseTimeToMinutesSafe(booking.endTime);
   const isBlocked = kind === 'blocked' || kind === 'blackout';
@@ -293,7 +295,7 @@ function BookingBlock({
       : kind !== 'reservation'
         ? RESERVATION_BLOCK_COLORS.blocked.rn
         : booking.bookingType
-          ? getBookingTypeRNColors(booking.bookingType)
+          ? reservationTypeRNColors(typeList, booking.bookingType)
           : RESERVATION_BLOCK_COLORS.untyped.rn;
   const name =
     kind === 'blackout'
@@ -305,7 +307,7 @@ function BookingBlock({
     kind === 'blackout'
       ? booking.blackoutReason || null
       : !isBlocked && booking.bookingType
-        ? getBookingTypeLabel(booking.bookingType)
+        ? reservationTypeLabel(typeList, booking.bookingType)
         : null;
   const durationText =
     kind === 'blackout'

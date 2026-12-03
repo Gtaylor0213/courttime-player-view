@@ -64,16 +64,8 @@ import {
 } from '../../src/utils/bookingCalendar';
 import { maybeAskForReview } from '../../src/utils/reviewPrompt';
 import { userFacingApiMessage, type ApiFailureShape } from '../../src/utils/apiUserMessages';
-import {
-  BHR_RESERVATION_TYPE_KEYS,
-  MEDLOCK_RESERVATION_TYPE_KEYS,
-  DEER_LAKE_RESERVATION_TYPE_KEYS,
-  reservationTypeKeysForCourts,
-  reservationTypeKeysForRole,
-  RESERVATION_LABEL_TYPE_KEYS,
-  getBookingTypeLabel,
-  type BookingTypeKey,
-} from '../../../shared/constants/bookingTypes';
+import { reservationTypeLabel, reservationTypesForBooking } from '../../../shared/constants/reservationTypeConfig';
+import { useReservationTypes } from '../../src/contexts/ReservationTypesContext';
 import { fetchStrikeLockout, type StrikeLockoutStatus } from '../../../shared/utils/strikeLockout';
 import { StrikeLockoutBanner } from '../../src/components/StrikeLockoutBanner';
 import { BookingWindowBanner } from '../../src/components/BookingWindowBanner';
@@ -167,10 +159,6 @@ type BallMachineOption = { id: string; name?: string; isActive?: boolean };
 
 const MAX_GUESTS = 3;
 const GUEST_COUNT_OPTIONS = [0, 1, 2, 3] as const;
-
-function bookingTypeLabel(typeKey: string): string {
-  return getBookingTypeLabel(typeKey);
-}
 
 /** Dimmed overlay visible above the booking sheet */
 const BOOKING_MODAL_OVERLAY_TOP = 24;
@@ -332,39 +320,34 @@ export default function BookCourtScreen() {
   // members get them only where the facility has turned the flag on.
   const canBookAdditionalCourts = isAdmin || isFeatureEnabled(FEATURE_FLAGS.PLAYER_MULTIPLE_COURTS);
   const canUseRecurring = isAdmin || isFeatureEnabled(FEATURE_FLAGS.PLAYER_RECURRING_BOOKINGS);
-  // Reservation type list, same precedence as web's BookingWizard: Deer Lake's
-  // list replaces the standard one, BHR's appends "Party" to it.
   const universityClubGuestFee = isFeatureEnabled(FEATURE_FLAGS.UNIVERSITY_CLUB_GUEST_FEE);
   const weekMonthViewEnabled = isFeatureEnabled(FEATURE_FLAGS.WEEK_MONTH_VIEW);
   const splitCourtPaymentsEnabled = isFeatureEnabled(FEATURE_FLAGS.SPLIT_COURT_PAYMENTS);
   const postPlaySettlementEnabled = isFeatureEnabled(FEATURE_FLAGS.POST_PLAY_SETTLEMENT);
+  // Deer Lake requires a type; other clubs may leave it blank.
   const deerLakeReservationTypes = isFeatureEnabled(FEATURE_FLAGS.DEER_LAKE_RESERVATION_TYPES);
-  const bhrReservationTypes = isFeatureEnabled(FEATURE_FLAGS.BHR_RESERVATION_TYPES);
-  // Deer Lake: members only see the types open to everyone; admins get them all.
-  const baseReservationTypeKeys = deerLakeReservationTypes
-    ? reservationTypeKeysForRole(DEER_LAKE_RESERVATION_TYPE_KEYS, isAdmin)
-    : isFeatureEnabled(FEATURE_FLAGS.MEDLOCK_RESERVATION_TYPES)
-      ? MEDLOCK_RESERVATION_TYPE_KEYS
-      : bhrReservationTypes
-        ? BHR_RESERVATION_TYPE_KEYS
-        : RESERVATION_LABEL_TYPE_KEYS;
-  // Deer Lake: tennis courts only offer tennis types, pickleball courts only
-  // pickleball types; a mixed selection keeps the types that fit both.
-  const reservationTypeKeys = useMemo(() => {
+  // The club's types (web Court Management), or its flag defaults until they
+  // load. Members only see the types open to everyone, and only types offered
+  // on every selected court (court limits; Deer Lake's sport rule).
+  const { reservationTypes } = useReservationTypes();
+  const reservationTypeOptions = useMemo(() => {
     const ids = selectedCourt ? [selectedCourt.id, ...additionalCourtIds.filter((id) => id !== selectedCourt.id)] : [];
-    return reservationTypeKeysForCourts(
-      baseReservationTypeKeys,
-      ids.map((id) => courts.find((c) => c.id === id)?.courtType ?? (id === selectedCourt?.id ? selectedCourt?.courtType : undefined)),
-    );
-  }, [baseReservationTypeKeys, selectedCourt, additionalCourtIds, courts]);
-  // The 'match' default is not in Deer Lake's list. Without this the chip row
-  // would show nothing selected while still sending a type the facility does
-  // not use — and the required-type check below would wave it through.
+    return reservationTypesForBooking(reservationTypes.types, {
+      isAdmin,
+      courts: ids.map((id) => ({
+        id,
+        courtType: courts.find((c) => c.id === id)?.courtType ?? (id === selectedCourt?.id ? selectedCourt?.courtType : undefined),
+      })),
+    });
+  }, [reservationTypes, isAdmin, selectedCourt, additionalCourtIds, courts]);
+  // The 'match' default may not be on the club's list. Without this the chip
+  // row would show nothing selected while still sending a type the facility
+  // does not use — and the required-type check below would wave it through.
   useEffect(() => {
-    if (bookingType && !reservationTypeKeys.includes(bookingType as BookingTypeKey)) {
+    if (bookingType && !reservationTypeOptions.some((t) => t.key === bookingType)) {
       setBookingType('');
     }
-  }, [reservationTypeKeys, bookingType]);
+  }, [reservationTypeOptions, bookingType]);
   const [selectedCalendarBooking, setSelectedCalendarBooking] = useState<BookingWithDetails | null>(null);
   const [courtLoadError, setCourtLoadError] = useState<ApiFailureShape | null>(null);
   const showingDayGrid = !!facilityId && !courtLoadError && !(weekMonthViewEnabled && calendarViewMode === 'overview');
@@ -1274,7 +1257,7 @@ export default function BookCourtScreen() {
               location: currentFacilityName,
               notes: [
                 'Booked from CourtTime.',
-                `Booking type: ${bookingTypeLabel(bookingType)}.`,
+                `Booking type: ${reservationTypeLabel(reservationTypes, bookingType)}.`,
                 bookingNotes.trim() ? `Notes: ${bookingNotes.trim()}` : null,
               ]
                 .filter(Boolean)
@@ -1330,7 +1313,7 @@ export default function BookCourtScreen() {
           location: currentFacilityName,
           notes: [
             'Booked from CourtTime.',
-            `Booking type: ${bookingTypeLabel(bookingType)}.`,
+            `Booking type: ${reservationTypeLabel(reservationTypes, bookingType)}.`,
             bookingNotes.trim() ? `Notes: ${bookingNotes.trim()}` : null,
             'Created with admin override.',
           ]
@@ -1756,17 +1739,17 @@ export default function BookCourtScreen() {
                   style={{ marginBottom: Spacing.sm }}
                 >
                   <View style={{ flexDirection: 'row', gap: Spacing.sm }}>
-                    {reservationTypeKeys.map((key) => (
+                    {reservationTypeOptions.map(({ key, label }) => (
                       <TouchableOpacity
                         key={key}
                         style={[styles.typeChip, bookingType === key && styles.typeChipSelected]}
                         onPress={() => setBookingType(key)}
                         accessibilityRole="button"
-                        accessibilityLabel={`${getBookingTypeLabel(key)} booking type`}
+                        accessibilityLabel={`${label} booking type`}
                         accessibilityState={{ selected: bookingType === key }}
                       >
                         <Text style={[styles.typeChipText, bookingType === key && styles.typeChipTextSelected]}>
-                          {getBookingTypeLabel(key)}
+                          {label}
                         </Text>
                       </TouchableOpacity>
                     ))}

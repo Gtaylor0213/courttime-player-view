@@ -34,7 +34,8 @@ import { buildReservationShare, canShareReservation } from '../../../shared/util
 import { useAuth } from '../contexts/AuthContext';
 import { useFeatureFlags } from '../contexts/FeatureFlagContext';
 import { FEATURE_FLAGS } from '../../../shared/constants/featureFlags';
-import { getBookingTypeLabel } from '../../../shared/constants/bookingTypes';
+import { reservationTypeLabel } from '../../../shared/constants/reservationTypeConfig';
+import { useReservationTypeDisplayList } from '../contexts/reservationTypeDisplay';
 import { splitPaymentCheckoutUrls } from '../../../shared/utils/mobileCheckoutUrls';
 import { unwrapApiPayload } from '../../../shared/api/core';
 import { showAlert, showApiErrorAlert } from '../utils/alert';
@@ -117,6 +118,7 @@ const SETTLEMENT_LABELS: Record<string, string> = {
 
 export function ReservationSheet({ booking, visible, onClose, onChanged, onEdit }: Props) {
   const { user } = useAuth();
+  const typeList = useReservationTypeDisplayList();
   const { isFeatureEnabled } = useFeatureFlags();
   const postPlayEnabled = isFeatureEnabled(FEATURE_FLAGS.POST_PLAY_SETTLEMENT);
 
@@ -548,7 +550,7 @@ export function ReservationSheet({ booking, visible, onClose, onChanged, onEdit 
               {formatTimeLabel(d.startTime)} – {formatTimeLabel(d.endTime)}
             </Text>
             <Text style={styles.line}>Reserved by: {d.userName || 'Member'}</Text>
-            {d.bookingType ? <Text style={styles.line}>Type: {getBookingTypeLabel(d.bookingType)}</Text> : null}
+            {d.bookingType ? <Text style={styles.line}>Type: {reservationTypeLabel(typeList, d.bookingType)}</Text> : null}
             {d.notes ? <Text style={styles.line}>Notes: {d.notes}</Text> : null}
             {d.seriesId ? (
               <View style={styles.recurringNote}>

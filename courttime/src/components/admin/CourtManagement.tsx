@@ -55,6 +55,7 @@ import {
 import { useCourtAddPromo } from './useCourtAddPromo';
 import { CourtAddPromoSection } from './CourtAddPromoSection';
 import { CourtWaiverSection } from './CourtWaiverSection';
+import { ReservationTypesCard } from './ReservationTypesCard';
 import { FEATURE_FLAGS } from '../../../shared/constants/featureFlags';
 
 interface Court extends PaidCourtFormFields {
@@ -1413,6 +1414,12 @@ export function CourtManagement() {
                 <p className="text-gray-500">No courts configured. Click "Add Court" or "Bulk Add" to get started.</p>
               </CardContent>
             </Card>
+          )}
+
+          {currentFacilityId && (
+            <div className="mt-6">
+              <ReservationTypesCard facilityId={currentFacilityId} courts={courts} />
+            </div>
           )}
 
           {/* Floating Bulk Edit Bar */}

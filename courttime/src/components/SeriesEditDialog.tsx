@@ -36,7 +36,7 @@ import {
 } from '../../shared/utils/recurrence';
 import { describeRecurringConflict } from '../utils/recurringConflicts';
 import { courtTypeLabel } from '../../shared/constants/courtTypes';
-import { reservationTypeKeysForCourts, type BookingTypeKey } from '../../shared/constants/bookingTypes';
+import { reservationTypesForBooking, type ReservationTypeConfig } from '../../shared/constants/reservationTypeConfig';
 
 interface SeriesEditDialogProps {
   isOpen: boolean;
@@ -48,8 +48,8 @@ interface SeriesEditDialogProps {
   /** Several dates ticked in a list; "this reservation only" then covers all of them. */
   focusBookingIds?: string[];
   facilityId: string;
-  /** Reservation-type options, matching the single-reservation edit form. */
-  reservationTypes: Array<{ value: string; label: string }>;
+  /** The club's reservation types the caller may book (already filtered for admin-only). */
+  reservationTypes: ReservationTypeConfig[];
   /** Staff see the member picker and the past-dates switch. */
   isFacilityAdmin: boolean;
   onUpdated?: () => void;
@@ -154,24 +154,24 @@ export function SeriesEditDialog({
   const [excludedDates, setExcludedDates] = useState<string[]>([]);
   const [includePast, setIncludePast] = useState(false);
 
-  // Deer Lake: only offer types that fit every ticked court's sport.
-  const courtReservationTypes = useMemo(() => {
-    const allowed = new Set<string>(
-      reservationTypeKeysForCourts(
-        reservationTypes.map((t) => t.value as BookingTypeKey),
-        courtIds.map((id) => courts.find((c) => c.id === id)?.type),
-      ),
-    );
-    return reservationTypes.filter((t) => allowed.has(t.value));
-  }, [reservationTypes, courtIds, courts]);
+  // Only offer types available on every ticked court (court limits, and
+  // Deer Lake's sport rule).
+  const courtReservationTypes = useMemo(
+    () =>
+      reservationTypesForBooking(reservationTypes, {
+        isAdmin: true,
+        courts: courtIds.map((id) => ({ id, courtType: courts.find((c) => c.id === id)?.type })),
+      }),
+    [reservationTypes, courtIds, courts],
+  );
   useEffect(() => {
     // Only clear a type the court filter removed; a type that was never in the
     // list (older bookings, other clubs) is left as it is.
     if (
       bookingType &&
       courts.length > 0 &&
-      reservationTypes.some((t) => t.value === bookingType) &&
-      !courtReservationTypes.some((t) => t.value === bookingType)
+      reservationTypes.some((t) => t.key === bookingType) &&
+      !courtReservationTypes.some((t) => t.key === bookingType)
     ) {
       setBookingType('');
     }
@@ -744,7 +744,7 @@ export function SeriesEditDialog({
                 <SelectContent>
                   <SelectItem value="none">No type</SelectItem>
                   {courtReservationTypes.map((type) => (
-                    <SelectItem key={type.value} value={type.value}>
+                    <SelectItem key={type.key} value={type.key}>
                       {type.label}
                     </SelectItem>
                   ))}

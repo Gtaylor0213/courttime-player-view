@@ -338,6 +338,13 @@ const PICKLEBALL_ONLY_TYPE_KEYS = new Set<BookingTypeKey>([
   'private_pickleball_lesson',
 ]);
 
+/** The sport a Deer Lake type belongs to, or null for types that fit every court. */
+export function reservationTypeSport(key: string): 'tennis' | 'pickleball' | null {
+  if (TENNIS_ONLY_TYPE_KEYS.has(key as BookingTypeKey)) return 'tennis';
+  if (PICKLEBALL_ONLY_TYPE_KEYS.has(key as BookingTypeKey)) return 'pickleball';
+  return null;
+}
+
 /**
  * Narrow a reservation type list to the types that fit every selected court.
  * Tennis courts drop pickleball-only types and pickleball courts drop

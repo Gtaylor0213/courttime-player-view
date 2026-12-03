@@ -13,8 +13,8 @@ import { useAppContext } from '../../contexts/AppContext';
 import { adminApi, bookingApi, facilitiesApi } from '../../api/client';
 import { toast } from 'sonner';
 import { SeriesEditDialog } from '../SeriesEditDialog';
-import { BOOKING_TYPES, RESERVATION_LABEL_TYPE_KEYS, DEER_LAKE_RESERVATION_TYPE_KEYS, BHR_RESERVATION_TYPE_KEYS, MEDLOCK_RESERVATION_TYPE_KEYS } from '../../../shared/constants/bookingTypes';
-import { FEATURE_FLAGS } from '../../../shared/constants/featureFlags';
+import { useFacilityReservationTypes } from '../../hooks/useFacilityReservationTypes';
+import { reservationTypeLabel } from '../../../shared/constants/reservationTypeConfig';
 import { AdminBooking } from './AdminBooking';
 import { parseLocalDate } from '../../utils/dateUtils';
 
@@ -65,15 +65,8 @@ type SeriesEditMode = 'all' | 'selected';
 
 export function BookingManagement() {
   const { selectedFacilityId: currentFacilityId, enabledFeatures } = useAppContext();
-  // Same precedence as BookingWizard / ReservationManagementModal: Deer Lake's
-  // list replaces the standard one, BHR appends "Party".
-  const reservationTypeKeys = enabledFeatures.includes(FEATURE_FLAGS.DEER_LAKE_RESERVATION_TYPES)
-    ? DEER_LAKE_RESERVATION_TYPE_KEYS
-    : enabledFeatures.includes(FEATURE_FLAGS.MEDLOCK_RESERVATION_TYPES)
-    ? MEDLOCK_RESERVATION_TYPE_KEYS
-    : enabledFeatures.includes(FEATURE_FLAGS.BHR_RESERVATION_TYPES)
-    ? BHR_RESERVATION_TYPE_KEYS
-    : RESERVATION_LABEL_TYPE_KEYS;
+  // The club's types (Court Management); admins may book every one.
+  const facilityReservationTypes = useFacilityReservationTypes(currentFacilityId, enabledFeatures);
   const [activeTab, setActiveTab] = useState('bookings');
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('all');
@@ -275,6 +268,7 @@ export function BookingManagement() {
         (group.userName?.toLowerCase() || '').includes(searchLower) ||
         (group.userEmail?.toLowerCase() || '').includes(searchLower) ||
         (group.bookingType?.toLowerCase() || '').includes(searchLower) ||
+        (group.bookingType ? reservationTypeLabel(facilityReservationTypes, group.bookingType).toLowerCase() : '').includes(searchLower) ||
         (group.notes?.toLowerCase() || '').includes(searchLower) ||
         group.bookings.some((booking) => (booking.courtName?.toLowerCase() || '').includes(searchLower))
       );
@@ -314,7 +308,7 @@ export function BookingManagement() {
     });
 
     return result;
-  }, [groupedBookings, searchTerm, sortField, sortDirection]);
+  }, [groupedBookings, searchTerm, sortField, sortDirection, facilityReservationTypes]);
 
   // Pagination
   const totalPages = Math.ceil(filteredBookings.length / itemsPerPage);
@@ -711,7 +705,7 @@ export function BookingManagement() {
                                 <span className="font-medium">{head.courtName}</span>
                                 <span className="text-gray-400 text-xs ml-1">#{head.courtNumber}</span>
                               </td>
-                              <td className="px-4 py-2 capitalize">{group.bookingType}</td>
+                              <td className="px-4 py-2">{group.bookingType ? reservationTypeLabel(facilityReservationTypes, group.bookingType) : ''}</td>
                               <td className="px-4 py-2">
                                 <Badge className={`${getStatusColor(group.status)} text-xs`}>
                                   {formatStatus(group.status)}
@@ -817,7 +811,7 @@ export function BookingManagement() {
                                   <span className="font-medium">{booking.courtName}</span>
                                   <span className="text-gray-400 text-xs ml-1">#{booking.courtNumber}</span>
                                 </td>
-                                <td className="px-4 py-2 capitalize">{booking.bookingType}</td>
+                                <td className="px-4 py-2">{booking.bookingType ? reservationTypeLabel(facilityReservationTypes, booking.bookingType) : ''}</td>
                                 <td className="px-4 py-2">
                                   <Badge className={`${getStatusColor(booking.status)} text-xs`}>
                                     {formatStatus(booking.status)}
@@ -915,10 +909,7 @@ export function BookingManagement() {
           focusBookingId={seriesEditSeed.id}
           focusBookingIds={seriesEditMode === 'selected' ? seriesEditBookingIds : undefined}
           facilityId={seriesEditSeed.facilityId || currentFacilityId || ''}
-          reservationTypes={reservationTypeKeys.map((key) => ({
-            value: key,
-            label: BOOKING_TYPES[key]?.label ?? key,
-          }))}
+          reservationTypes={facilityReservationTypes.types}
           isFacilityAdmin
           initialScope={seriesEditMode === 'selected' ? 'instance' : 'all'}
           onUpdated={() => {

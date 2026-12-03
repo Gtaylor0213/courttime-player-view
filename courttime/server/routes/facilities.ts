@@ -9,6 +9,7 @@ import {
   FacilityRegistrationData
 } from '../../src/services/facilityService';
 import { getFacilityFeatureFlags } from '../../src/services/featureFlagService';
+import { getFacilityReservationTypes } from '../../src/services/facilityReservationTypeService';
 import { getCurrentTermsVersion } from '../../src/services/termsService';
 import { generateToken, optionalAuth } from '../middleware/auth';
 import { verifyCheckoutSession, validatePromoCode } from '../../src/services/paymentService';
@@ -461,6 +462,21 @@ router.get('/:id/feature-flags', async (req, res) => {
     const rows = await getFacilityFeatureFlags(req.params.id);
     const enabled = rows.filter((r: any) => r.is_enabled).map((r: any) => r.feature_key);
     res.json({ success: true, data: enabled });
+  } catch (error: any) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+/**
+ * GET /api/facilities/:id/reservation-types
+ * The club's reservation types (its edited list, or the defaults its flags
+ * give) plus retired ones, so old bookings keep their label and color.
+ */
+router.get('/:id/reservation-types', async (req, res) => {
+  try {
+    const data = await getFacilityReservationTypes(req.params.id);
+    if (!data) return res.status(404).json({ success: false, error: 'Facility not found' });
+    res.json({ success: true, data });
   } catch (error: any) {
     res.status(500).json({ success: false, error: error.message });
   }

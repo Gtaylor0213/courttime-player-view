@@ -25,7 +25,9 @@ import { blackoutsToBlockedRanges } from '../../shared/utils/blackoutSlots';
 import { toast } from 'sonner';
 import { Calendar, CalendarDays, ChevronLeft, ChevronRight, Grid3X3, Info, ChevronDown, ZoomIn, ZoomOut, AlertTriangle, Loader2, Type } from 'lucide-react';
 import { Calendar as CalendarPicker } from './ui/calendar';
-import { RESERVATION_BLOCK_COLORS, getBookingTypeBadgeColor, getBookingTypeLabel } from '../../shared/constants/bookingTypes';
+import { RESERVATION_BLOCK_COLORS } from '../../shared/constants/bookingTypes';
+import { reservationTypeBadgeClass, reservationTypeLabel } from '../../shared/constants/reservationTypeConfig';
+import { useFacilityReservationTypes } from '../hooks/useFacilityReservationTypes';
 import { sortCourtsForDisplay } from '../../shared/utils/courtDisplayOrder';
 import { formatCourtCalendarSubtitle } from '../../shared/utils/courtNaming';
 import { sortFacilitiesByName } from '../../shared/utils/facilitySort';
@@ -164,6 +166,8 @@ export function CourtCalendarView() {
   const { user, loading: authLoading, refreshTermsStatus, updateProfile } = useAuth();
   const [selectedDate, setSelectedDate] = useState(new Date());
   const selectedFacility = selectedFacilityId;
+  // The club's type names and colors (Court Management) for the blocks.
+  const facilityReservationTypes = useFacilityReservationTypes(selectedFacilityId, enabledFeatures);
   const weekMonthViewEnabled = enabledFeatures.includes('week_month_view');
   const isAdmin = user?.userType === 'admin';
   const selectedDateYmd = `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, '0')}-${String(selectedDate.getDate()).padStart(2, '0')}`;
@@ -2959,7 +2963,7 @@ export function CourtCalendarView() {
           : isBlocked || isUnderBlackout
           ? RESERVATION_BLOCK_COLORS.blocked.color
           : booking.bookingType
-            ? getBookingTypeBadgeColor(booking.bookingType)
+            ? reservationTypeBadgeClass(facilityReservationTypes, booking.bookingType)
             : RESERVATION_BLOCK_COLORS.untyped.color;
 
         const blackoutTimeRange = isBlackout && rawStartMinutes !== null && rawEndMinutes !== null
@@ -2979,7 +2983,7 @@ export function CourtCalendarView() {
 
         const typeLabel = isBlackout
           ? booking.reason || null
-          : !isBlocked && booking.bookingType ? getBookingTypeLabel(booking.bookingType) : null;
+          : !isBlocked && booking.bookingType ? reservationTypeLabel(facilityReservationTypes, booking.bookingType) : null;
         const { nameMaxLines, showTypeFull, typeMaxLines, showDurationRow, showCategoryBadge, showNotes, isCompact } =
           layoutReservationBlock({
             name: booking.player || '',

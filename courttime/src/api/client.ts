@@ -1476,6 +1476,18 @@ export const adminApi = {
     });
   },
 
+  // Reservation types (Court Management): the club's whole list, in order
+  saveReservationTypes: async (facilityId: string, types: unknown[]) => {
+    return apiRequest(`/api/admin/reservation-types/${facilityId}`, {
+      method: 'PUT',
+      body: JSON.stringify({ types }),
+    });
+  },
+
+  resetReservationTypes: async (facilityId: string) => {
+    return apiRequest(`/api/admin/reservation-types/${facilityId}/reset`, { method: 'POST' });
+  },
+
   // Terms & Conditions
   getTerms: async (facilityId: string) => {
     return apiRequest(`/api/admin/terms/${facilityId}`);

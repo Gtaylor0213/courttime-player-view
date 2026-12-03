@@ -32,12 +32,8 @@ import { createRouteErrorBoundary } from '../../src/components/RouteErrorBoundar
 import { showAlert, showApiErrorAlert } from '../../src/utils/alert';
 import { useFeatureFlags } from '../../src/contexts/FeatureFlagContext';
 import { FEATURE_FLAGS } from '../../../shared/constants/featureFlags';
-import {
-  DEER_LAKE_RESERVATION_TYPE_KEYS,
-  getBookingTypeLabel,
-  reservationTypeKeysForCourts,
-  type BookingTypeKey,
-} from '../../../shared/constants/bookingTypes';
+import { reservationTypesForBooking } from '../../../shared/constants/reservationTypeConfig';
+import { useReservationTypes } from '../../src/contexts/ReservationTypesContext';
 
 export const ErrorBoundary = createRouteErrorBoundary('Admin Bookings');
 
@@ -571,25 +567,28 @@ function CreateTab({
   const [bookingType, setBookingType] = useState('match');
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  // Deer Lake uses its own reservation types, required and matched to the
-  // courts' sport; the server rejects anything else. Other clubs keep 'match'.
+  // Deer Lake, and clubs that edited their list under Court Management, pick
+  // from the club's types offered on every selected court; the server rejects
+  // anything else. Deer Lake requires one. Other clubs keep 'match'.
   const { isFeatureEnabled } = useFeatureFlags();
   const deerLakeReservationTypes = isFeatureEnabled(FEATURE_FLAGS.DEER_LAKE_RESERVATION_TYPES);
-  const deerLakeTypeKeys = useMemo(
+  const { reservationTypes } = useReservationTypes();
+  const pickFromClubTypes = deerLakeReservationTypes || reservationTypes.customized;
+  const clubTypeOptions = useMemo(
     () =>
-      reservationTypeKeysForCourts(
-        DEER_LAKE_RESERVATION_TYPE_KEYS,
-        selectedCourtIds.map((id) => courts.find((c) => c.id === id)?.courtType),
-      ),
-    [selectedCourtIds, courts],
+      reservationTypesForBooking(reservationTypes.types, {
+        isAdmin: true,
+        courts: selectedCourtIds.map((id) => ({ id, courtType: courts.find((c) => c.id === id)?.courtType })),
+      }),
+    [reservationTypes, selectedCourtIds, courts],
   );
   useEffect(() => {
-    if (deerLakeReservationTypes && bookingType && !deerLakeTypeKeys.includes(bookingType as BookingTypeKey)) {
+    if (pickFromClubTypes && bookingType && !clubTypeOptions.some((t) => t.key === bookingType)) {
       setBookingType('');
-    } else if (!deerLakeReservationTypes && !bookingType) {
+    } else if (!pickFromClubTypes && !bookingType) {
       setBookingType('match');
     }
-  }, [deerLakeReservationTypes, deerLakeTypeKeys, bookingType]);
+  }, [pickFromClubTypes, clubTypeOptions, bookingType]);
   // Recurring (web AdminBooking): weekly on chosen days until an end date; members only.
   const [recurring, setRecurring] = useState(false);
   const [recurringDays, setRecurringDays] = useState<string[]>([]);
@@ -873,11 +872,11 @@ function CreateTab({
 
       <Card style={styles.card}>
         <Text style={styles.cardTitle}>Details</Text>
-        {deerLakeReservationTypes ? (
+        {pickFromClubTypes ? (
           <>
-            <Text style={styles.label}>Reservation type</Text>
+            <Text style={styles.label}>{deerLakeReservationTypes ? 'Reservation type' : 'Reservation type (optional)'}</Text>
             <View style={styles.chipsWrap}>
-              {deerLakeTypeKeys.map((key) => (
+              {clubTypeOptions.map(({ key, label }) => (
                 <TouchableOpacity
                   key={key}
                   style={[styles.chip, bookingType === key && styles.chipSelected]}
@@ -886,7 +885,7 @@ function CreateTab({
                   accessibilityState={{ selected: bookingType === key }}
                 >
                   <Text style={[styles.chipText, bookingType === key && styles.chipTextSelected]}>
-                    {getBookingTypeLabel(key)}
+                    {label}
                   </Text>
                 </TouchableOpacity>
               ))}

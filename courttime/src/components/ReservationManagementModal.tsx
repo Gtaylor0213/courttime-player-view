@@ -9,7 +9,8 @@ import { useAuth } from '../contexts/AuthContext';
 import { useAppContext } from '../contexts/AppContext';
 import { bookingApi, facilitiesApi, openSpotApi } from '../api/client';
 import { FEATURE_FLAGS } from '../../shared/constants/featureFlags';
-import { BOOKING_TYPES, RESERVATION_LABEL_TYPE_KEYS, DEER_LAKE_RESERVATION_TYPE_KEYS, BHR_RESERVATION_TYPE_KEYS, MEDLOCK_RESERVATION_TYPE_KEYS, reservationTypeKeysForCourts, reservationTypeKeysForRole, type BookingTypeKey } from '../../shared/constants/bookingTypes';
+import { reservationTypesForBooking } from '../../shared/constants/reservationTypeConfig';
+import { useFacilityReservationTypes } from '../hooks/useFacilityReservationTypes';
 import { BallMachineAccessDialog } from './BallMachineAccessDialog';
 import { SeriesEditDialog } from './SeriesEditDialog';
 import { isSingleDateRule } from '../../shared/utils/recurrence';
@@ -178,24 +179,26 @@ export function ReservationManagementModal({
 
   const postPlayEnabled = enabledFeatures.includes(FEATURE_FLAGS.POST_PLAY_SETTLEMENT);
   const editPastReservationsEnabled = enabledFeatures.includes(FEATURE_FLAGS.EDIT_PAST_RESERVATIONS);
+  // Deer Lake requires a type; other clubs may leave it blank.
   const deerLakeReservationTypes = enabledFeatures.includes(FEATURE_FLAGS.DEER_LAKE_RESERVATION_TYPES);
-  const bhrReservationTypes = enabledFeatures.includes(FEATURE_FLAGS.BHR_RESERVATION_TYPES);
-  // Deer Lake: members only see the types open to everyone; admins get them all.
-  const reservationTypeKeys = deerLakeReservationTypes
-    ? reservationTypeKeysForRole(
-        DEER_LAKE_RESERVATION_TYPE_KEYS,
-        user?.userType === 'admin' || !!user?.adminFacilities?.includes(reservation?.facilityId ?? ''),
-      )
-    : enabledFeatures.includes(FEATURE_FLAGS.MEDLOCK_RESERVATION_TYPES)
-    ? MEDLOCK_RESERVATION_TYPE_KEYS
-    : bhrReservationTypes
-    ? BHR_RESERVATION_TYPE_KEYS
-    : RESERVATION_LABEL_TYPE_KEYS;
-  // Deer Lake: the edit picker only offers types that fit the chosen court's
-  // sport. The series editor gets the full list and narrows it by its own courts.
-  const editReservationTypeKeys = useMemo(
-    () => reservationTypeKeysForCourts(reservationTypeKeys, [courts.find((c) => c.id === editCourt)?.courtType]),
-    [reservationTypeKeys, courts, editCourt],
+  // The club's types (Court Management), or its flag defaults until they load.
+  const facilityReservationTypes = useFacilityReservationTypes(reservation?.facilityId, enabledFeatures);
+  const canBookAdminOnlyTypes =
+    user?.userType === 'admin' || !!user?.adminFacilities?.includes(reservation?.facilityId ?? '');
+  // Members only see the types open to everyone; admins get them all.
+  const reservationTypes = useMemo(
+    () => reservationTypesForBooking(facilityReservationTypes.types, { isAdmin: canBookAdminOnlyTypes, courts: [] }),
+    [facilityReservationTypes, canBookAdminOnlyTypes],
+  );
+  // The edit picker only offers types available on the chosen court. The
+  // series editor gets the full list and narrows it by its own courts.
+  const editReservationTypes = useMemo(
+    () =>
+      reservationTypesForBooking(reservationTypes, {
+        isAdmin: true,
+        courts: [{ id: editCourt, courtType: courts.find((c) => c.id === editCourt)?.courtType }],
+      }),
+    [reservationTypes, courts, editCourt],
   );
   useEffect(() => {
     // Only clear a type the court filter removed; a type that was never in the
@@ -203,12 +206,12 @@ export function ReservationManagementModal({
     if (
       isEditing &&
       editBookingType &&
-      reservationTypeKeys.includes(editBookingType as BookingTypeKey) &&
-      !editReservationTypeKeys.includes(editBookingType as BookingTypeKey)
+      reservationTypes.some((t) => t.key === editBookingType) &&
+      !editReservationTypes.some((t) => t.key === editBookingType)
     ) {
       setEditBookingType('');
     }
-  }, [isEditing, reservationTypeKeys, editReservationTypeKeys, editBookingType]);
+  }, [isEditing, reservationTypes, editReservationTypes, editBookingType]);
   const isPostPlayBooking =
     settlementStatus === 'unsettled' ||
     settlementStatus === 'settling' ||
@@ -1383,8 +1386,8 @@ export function ReservationManagementModal({
                     <SelectValue placeholder="Select booking type..." />
                   </SelectTrigger>
                   <SelectContent>
-                    {editReservationTypeKeys.map((key) => (
-                      <SelectItem key={key} value={key}>{BOOKING_TYPES[key].label}</SelectItem>
+                    {editReservationTypes.map((t) => (
+                      <SelectItem key={t.key} value={t.key}>{t.label}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
@@ -1606,7 +1609,7 @@ export function ReservationManagementModal({
           focusDate={reservation.bookingDate}
           focusBookingId={reservation.id}
           facilityId={reservation.facilityId}
-          reservationTypes={reservationTypeKeys.map((key) => ({ value: key, label: BOOKING_TYPES[key]?.label ?? key }))}
+          reservationTypes={reservationTypes}
           isFacilityAdmin={isFacilityAdmin}
           mode={seriesEditor.mode}
           initialScope={seriesEditor.scope}

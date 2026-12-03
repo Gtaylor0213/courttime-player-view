@@ -24,7 +24,8 @@ import {
   type CourtAvailabilityData,
 } from '../../shared/utils/courtAvailability';
 import { toast } from 'sonner';
-import { BOOKING_TYPES, RESERVATION_LABEL_TYPE_KEYS, DEER_LAKE_RESERVATION_TYPE_KEYS, BHR_RESERVATION_TYPE_KEYS, MEDLOCK_RESERVATION_TYPE_KEYS, reservationTypeKeysForCourts, reservationTypeKeysForRole, type BookingTypeKey } from '../../shared/constants/bookingTypes';
+import { reservationTypesForBooking } from '../../shared/constants/reservationTypeConfig';
+import { useFacilityReservationTypes } from '../hooks/useFacilityReservationTypes';
 import { parseLocalDate } from '../utils/dateUtils';
 import { checkBookingPeakHours } from '../utils/bookingPeakHours';
 import { useBookingWindow } from './useBookingWindow';
@@ -209,16 +210,15 @@ export function BookingWizard({ isOpen, onClose, court, courtId, date, time, fac
   const universityClubGuestFee = enabledFeatures.includes(FEATURE_FLAGS.UNIVERSITY_CLUB_GUEST_FEE);
   const ballMachineEnabled = enabledFeatures.includes(FEATURE_FLAGS.BALL_MACHINE);
   const splitCourtPaymentsEnabled = enabledFeatures.includes(FEATURE_FLAGS.SPLIT_COURT_PAYMENTS);
+  // Deer Lake requires a type; other clubs may leave it blank.
   const deerLakeReservationTypes = enabledFeatures.includes(FEATURE_FLAGS.DEER_LAKE_RESERVATION_TYPES);
-  const bhrReservationTypes = enabledFeatures.includes(FEATURE_FLAGS.BHR_RESERVATION_TYPES);
-  // Deer Lake: members only see the types open to everyone; admins get them all.
-  const baseReservationTypeKeys = deerLakeReservationTypes
-    ? reservationTypeKeysForRole(DEER_LAKE_RESERVATION_TYPE_KEYS, isAdmin)
-    : enabledFeatures.includes(FEATURE_FLAGS.MEDLOCK_RESERVATION_TYPES)
-    ? MEDLOCK_RESERVATION_TYPE_KEYS
-    : bhrReservationTypes
-    ? BHR_RESERVATION_TYPE_KEYS
-    : RESERVATION_LABEL_TYPE_KEYS;
+  // The club's types (Court Management), or its flag defaults until they load.
+  const facilityReservationTypes = useFacilityReservationTypes(facilityId, enabledFeatures);
+  // Members only see the types open to everyone; admins get them all.
+  const baseReservationTypeKeys = useMemo(
+    () => reservationTypesForBooking(facilityReservationTypes.types, { isAdmin, courts: [] }).map((t) => t.key),
+    [facilityReservationTypes, isAdmin],
+  );
   /** Effective open/close window per court for the selected day (facility hours merged with any court override). */
   const [courtDayOperating, setCourtDayOperating] = useState<Record<string, CourtDayOperatingBounds>>({});
 
@@ -371,21 +371,25 @@ export function BookingWizard({ isOpen, onClose, court, courtId, date, time, fac
     return Array.from(merged.entries()).map(([id, name]) => ({ court: name, courtId: id }));
   }, [dragSelectedCourts, additionalCourtIds, facilityCourts]);
 
-  // Deer Lake: tennis courts only offer tennis types, pickleball courts only
-  // pickleball types; a mixed selection keeps the types that fit both.
-  const reservationTypeKeys = useMemo(
+  // Only types offered on every selected court (a type can be limited to
+  // some courts; Deer Lake's tennis types stay off pickleball courts).
+  const reservationTypeOptions = useMemo(
     () =>
-      reservationTypeKeysForCourts(
-        baseReservationTypeKeys,
-        selectedCourts.map((c) => facilityCourts.find((fc) => fc.id === c.courtId)?.courtType),
-      ),
-    [baseReservationTypeKeys, selectedCourts, facilityCourts],
+      reservationTypesForBooking(facilityReservationTypes.types, {
+        isAdmin,
+        courts: selectedCourts.map((c) => ({
+          id: c.courtId,
+          courtType: facilityCourts.find((fc) => fc.id === c.courtId)?.courtType,
+        })),
+      }),
+    [facilityReservationTypes, isAdmin, selectedCourts, facilityCourts],
   );
+  const reservationTypeKeys = useMemo(() => reservationTypeOptions.map((t) => t.key), [reservationTypeOptions]);
   useEffect(() => {
     if (
       bookingType &&
-      baseReservationTypeKeys.includes(bookingType as BookingTypeKey) &&
-      !reservationTypeKeys.includes(bookingType as BookingTypeKey)
+      baseReservationTypeKeys.includes(bookingType) &&
+      !reservationTypeKeys.includes(bookingType)
     ) {
       setBookingType('');
     }
@@ -1137,8 +1141,8 @@ export function BookingWizard({ isOpen, onClose, court, courtId, date, time, fac
                 <SelectValue placeholder="Select booking type..." />
               </SelectTrigger>
               <SelectContent>
-                {reservationTypeKeys.map((key) => (
-                  <SelectItem key={key} value={key}>{BOOKING_TYPES[key].label}</SelectItem>
+                {reservationTypeOptions.map((t) => (
+                  <SelectItem key={t.key} value={t.key}>{t.label}</SelectItem>
                 ))}
               </SelectContent>
             </Select>

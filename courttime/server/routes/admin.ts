@@ -22,6 +22,11 @@ import {
 import { FacilityLogoError, normalizeFacilityLogo } from '../../src/services/facilityLogo';
 import { EMAIL_TEMPLATE_TYPES, renderTemplate, renderPlainTextBody, wrapInEmailLayout, getSampleVariables, insertGateCodeLine, buildCalendarButtonsHtml } from '../../src/services/emailTemplateDefaults';
 import { getGateCodeSettings, getActiveGateCode, setGateCode } from '../../src/services/gateCodeService';
+import {
+  ReservationTypeInputError,
+  resetFacilityReservationTypes,
+  saveFacilityReservationTypes,
+} from '../../src/services/facilityReservationTypeService';
 import { buildSetupInviteCtaHtml } from '../../src/services/memberSetupInviteService';
 import {
   createSplitCourt,
@@ -2408,6 +2413,38 @@ router.put('/pickleball-gate-code/:facilityId', async (req, res) => {
     res.json({ success: true, data: { enabled, gateCode } });
   } catch (error: any) {
     console.error('Error saving pickleball gate code:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+/**
+ * PUT /api/admin/reservation-types/:facilityId
+ * Body: { types: [{ key?, label, colorId, adminOnly, courtIds: string[] | null }] }
+ * Saves the club's whole list in order; types left out are retired.
+ */
+router.put('/reservation-types/:facilityId', async (req, res) => {
+  try {
+    const data = await saveFacilityReservationTypes(req.params.facilityId, req.body?.types);
+    res.json({ success: true, data });
+  } catch (error: any) {
+    if (error instanceof ReservationTypeInputError) {
+      return res.status(400).json({ success: false, error: error.message });
+    }
+    console.error('Error saving reservation types:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+/**
+ * POST /api/admin/reservation-types/:facilityId/reset
+ * Back to the defaults the club's feature flags give.
+ */
+router.post('/reservation-types/:facilityId/reset', async (req, res) => {
+  try {
+    const data = await resetFacilityReservationTypes(req.params.facilityId);
+    res.json({ success: true, data });
+  } catch (error: any) {
+    console.error('Error resetting reservation types:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 });

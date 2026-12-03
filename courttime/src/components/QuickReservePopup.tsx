@@ -18,7 +18,8 @@ import {
   parseHHMMToMinutes,
   type CourtAvailabilityData,
 } from '../../shared/utils/courtAvailability';
-import { BOOKING_TYPES, RESERVATION_LABEL_TYPE_KEYS, DEER_LAKE_RESERVATION_TYPE_KEYS, BHR_RESERVATION_TYPE_KEYS, MEDLOCK_RESERVATION_TYPE_KEYS, reservationTypeKeysForCourts, reservationTypeKeysForRole, type BookingTypeKey } from '../../shared/constants/bookingTypes';
+import { reservationTypesForBooking } from '../../shared/constants/reservationTypeConfig';
+import { useFacilityReservationTypes } from '../hooks/useFacilityReservationTypes';
 import { parseLocalDate } from '../utils/dateUtils';
 import { checkBookingPeakHours } from '../utils/bookingPeakHours';
 import { confirmSkipRecurringConflicts } from '../utils/recurringConflicts';
@@ -226,16 +227,15 @@ export function QuickReservePopup({
   const canUseRecurring = isAdmin || facilityFeatures.includes(FEATURE_FLAGS.PLAYER_RECURRING_BOOKINGS);
   const canSplitPayment = facilityFeatures.includes(FEATURE_FLAGS.SPLIT_COURT_PAYMENTS);
   const canBookForOthers = isAdmin && facilityFeatures.includes(FEATURE_FLAGS.ADMIN_BOOK_FOR_OTHERS);
+  // Deer Lake requires a type; other clubs may leave it blank.
   const deerLakeReservationTypes = facilityFeatures.includes(FEATURE_FLAGS.DEER_LAKE_RESERVATION_TYPES);
-  const bhrReservationTypes = facilityFeatures.includes(FEATURE_FLAGS.BHR_RESERVATION_TYPES);
-  // Deer Lake: members only see the types open to everyone; admins get them all.
-  const baseReservationTypeKeys = deerLakeReservationTypes
-    ? reservationTypeKeysForRole(DEER_LAKE_RESERVATION_TYPE_KEYS, isAdmin)
-    : facilityFeatures.includes(FEATURE_FLAGS.MEDLOCK_RESERVATION_TYPES)
-    ? MEDLOCK_RESERVATION_TYPE_KEYS
-    : bhrReservationTypes
-    ? BHR_RESERVATION_TYPE_KEYS
-    : RESERVATION_LABEL_TYPE_KEYS;
+  // The club's types (Court Management), or its flag defaults until they load.
+  const facilityReservationTypes = useFacilityReservationTypes(selectedFacility, facilityFeatures);
+  // Members only see the types open to everyone; admins get them all.
+  const baseReservationTypeKeys = React.useMemo(
+    () => reservationTypesForBooking(facilityReservationTypes.types, { isAdmin, courts: [] }).map((t) => t.key),
+    [facilityReservationTypes, isAdmin],
+  );
   const [selectedCourt, setSelectedCourt] = useState('');
   const [selectedCourtId, setSelectedCourtId] = useState('');
   const [selectedDate, setSelectedDate] = useState('');
@@ -534,23 +534,26 @@ export function QuickReservePopup({
     return courts;
   }, [selectedCourtId, selectedCourt, additionalCourtIds, availableCourts]);
 
-  // Deer Lake: tennis courts only offer tennis types, pickleball courts only
-  // pickleball types. Before a court is picked, the chosen court type decides.
-  const reservationTypeKeys = React.useMemo(
+  // Only types offered on every selected court (a type can be limited to some
+  // courts; Deer Lake's tennis types stay off pickleball courts). Before a
+  // court is picked, the chosen court type decides.
+  const reservationTypeOptions = React.useMemo(
     () =>
-      reservationTypeKeysForCourts(
-        baseReservationTypeKeys,
-        allSelectedCourts.length > 0
-          ? allSelectedCourts.map((c) => availableCourts.find((court) => court.id === c.id)?.type)
-          : [selectedCourtType],
-      ),
-    [baseReservationTypeKeys, allSelectedCourts, availableCourts, selectedCourtType],
+      reservationTypesForBooking(facilityReservationTypes.types, {
+        isAdmin,
+        courts:
+          allSelectedCourts.length > 0
+            ? allSelectedCourts.map((c) => ({ id: c.id, courtType: availableCourts.find((court) => court.id === c.id)?.type }))
+            : [{ courtType: selectedCourtType }],
+      }),
+    [facilityReservationTypes, isAdmin, allSelectedCourts, availableCourts, selectedCourtType],
   );
+  const reservationTypeKeys = React.useMemo(() => reservationTypeOptions.map((t) => t.key), [reservationTypeOptions]);
   useEffect(() => {
     if (
       bookingType &&
-      baseReservationTypeKeys.includes(bookingType as BookingTypeKey) &&
-      !reservationTypeKeys.includes(bookingType as BookingTypeKey)
+      baseReservationTypeKeys.includes(bookingType) &&
+      !reservationTypeKeys.includes(bookingType)
     ) {
       setBookingType('');
     }
@@ -1156,8 +1159,8 @@ export function QuickReservePopup({
                 <SelectValue placeholder={deerLakeReservationTypes ? 'Select type...' : 'Select type (optional)...'} />
               </SelectTrigger>
               <SelectContent>
-                {reservationTypeKeys.map((key) => (
-                  <SelectItem key={key} value={key}>{BOOKING_TYPES[key].label}</SelectItem>
+                {reservationTypeOptions.map((t) => (
+                  <SelectItem key={t.key} value={t.key}>{t.label}</SelectItem>
                 ))}
               </SelectContent>
             </Select>

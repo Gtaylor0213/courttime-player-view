@@ -17,6 +17,7 @@ import { useFonts, Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_7
 import { AuthProvider, useAuth } from '../src/contexts/AuthContext';
 import { PaymentLockoutProvider } from '../src/contexts/PaymentLockoutContext';
 import { FeatureFlagProvider } from '../src/contexts/FeatureFlagContext';
+import { ReservationTypesProvider } from '../src/contexts/ReservationTypesContext';
 import { NotificationUnreadProvider } from '../src/contexts/NotificationUnreadContext';
 import { View, ActivityIndicator, StyleSheet } from 'react-native';
 import { Colors, FontFamily, FontSize } from '../src/constants/theme';
@@ -229,12 +230,15 @@ function RootLayout() {
         <AuthProvider>
           {/* Inside AuthProvider: flags are resolved per selected facility. */}
           <FeatureFlagProvider>
+            {/* Inside the flags: a club's types default to what its flags give. */}
+            <ReservationTypesProvider>
             <PaymentLockoutProvider>
             <NotificationUnreadProvider>
               <StatusBar style="dark" />
               <RootLayoutNav />
             </NotificationUnreadProvider>
             </PaymentLockoutProvider>
+            </ReservationTypesProvider>
           </FeatureFlagProvider>
         </AuthProvider>
       </SafeAreaProvider>

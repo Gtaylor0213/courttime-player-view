@@ -3,10 +3,12 @@ import { Button } from './ui/button';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { bookingApi } from '../api/client';
 import {
-  getBookingTypeColor,
-  getBookingTypeBadgeColor,
-  getBookingTypeLabel,
-} from '../../shared/constants/bookingTypes';
+  reservationTypeBadgeClass,
+  reservationTypeBgClass,
+  reservationTypeLabel,
+} from '../../shared/constants/reservationTypeConfig';
+import { useAppContext } from '../contexts/AppContext';
+import { useFacilityReservationTypes } from '../hooks/useFacilityReservationTypes';
 import { ReservationManagementModal } from './ReservationManagementModal';
 
 // Week view time grid constants
@@ -80,6 +82,9 @@ export function WeekMonthCalendarView({
   onDateChange,
   onSwitchToCourtView,
 }: Props) {
+  const { enabledFeatures } = useAppContext();
+  // The club's type names and colors (Court Management).
+  const facilityReservationTypes = useFacilityReservationTypes(facilityId, enabledFeatures);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(false);
   const [selectedReservation, setSelectedReservation] = useState<Booking | null>(null);
@@ -297,7 +302,7 @@ export function WeekMonthCalendarView({
                     ((clampedEnd - clampedStart) / 30) * SLOT_HEIGHT_PX,
                     SLOT_HEIGHT_PX
                   );
-                  const bgClass = getBookingTypeColor(booking.bookingType);
+                  const bgClass = reservationTypeBgClass(facilityReservationTypes, booking.bookingType);
                   const tall = height > SLOT_HEIGHT_PX * 1.5;
 
                   return (
@@ -312,7 +317,7 @@ export function WeekMonthCalendarView({
                       </p>
                       {tall && (
                         <p className="text-xs leading-tight truncate text-gray-600">
-                          {getBookingTypeLabel(booking.bookingType)}
+                          {reservationTypeLabel(facilityReservationTypes, booking.bookingType)}
                         </p>
                       )}
                     </div>
@@ -384,9 +389,9 @@ export function WeekMonthCalendarView({
                     {visible.map(b => (
                       <div
                         key={b.id}
-                        className={`text-xs px-1 py-0.5 rounded mb-0.5 truncate ${getBookingTypeBadgeColor(b.bookingType)}`}
+                        className={`text-xs px-1 py-0.5 rounded mb-0.5 truncate ${reservationTypeBadgeClass(facilityReservationTypes, b.bookingType)}`}
                         onClick={(e) => { e.stopPropagation(); openReservation(b); }}
-                        title={`${b.startTime.slice(0, 5)} · ${b.courtName} · ${getBookingTypeLabel(b.bookingType)}`}
+                        title={`${b.startTime.slice(0, 5)} · ${b.courtName} · ${reservationTypeLabel(facilityReservationTypes, b.bookingType)}`}
                       >
                         <span className="font-medium">{b.startTime.slice(0, 5)}</span>{' '}
                         <span className="opacity-80">{b.courtName}</span>

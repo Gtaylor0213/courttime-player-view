@@ -42,6 +42,7 @@ import { sendBookingConfirmationEmail, sendBookingCancellationEmail } from '../.
 import { getActiveGateCode } from '../../src/services/gateCodeService';
 import { isFeatureEnabled } from '../../src/services/featureFlagService';
 import { checkReservationType, sameCourtSet } from '../../src/services/reservationTypeGuard';
+import { getReservationTypeLabelForFacility } from '../../src/services/facilityReservationTypeService';
 import { FEATURE_FLAGS } from '../../shared/constants/featureFlags';
 import { createSplitCourtReservation, checkoutSplitPayment, getSplitPaymentSummary, declineSplitPayment, updateSplitPaymentParticipants } from '../../src/services/splitCourtPaymentService';
 import { query as dbQuery, getPool } from '../../src/database/connection';
@@ -617,9 +618,11 @@ router.post('/', async (req, res, next) => {
         const dateFormatted = new Date(`${bookingDate}T00:00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
         const startFormatted = new Date(`${bookingDate}T${startTime}`).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
         const endFormatted = new Date(`${bookingDate}T${endTime}`).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+        // The club's name for the type ("General Tennis"), not the stored key.
+        const typeLabel = bookingType ? await getReservationTypeLabelForFacility(facilityId, bookingType) : 'General';
         sendBookingConfirmationEmail(
           userInfo.email, userInfo.fullName, facilityId, facilityName,
-          courtName, dateFormatted, startFormatted, endFormatted, bookingType || 'General',
+          courtName, dateFormatted, startFormatted, endFormatted, typeLabel,
           effectiveUserId, created?.id
         ).catch(err => console.error('Error sending booking confirmation email:', err));
       }

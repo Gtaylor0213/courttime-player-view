@@ -51,6 +51,7 @@ import {
   createNewsletter,
   deleteNewsletter,
   getNewsletterSummary,
+  listNewsletterAudiencePeople,
   listNewsletterClubs,
   listNewsletters,
   searchNewsletterPeople,
@@ -582,7 +583,7 @@ router.post('/newsletters/test', async (req, res) => {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return res.status(400).json({ success: false, error: 'Enter a valid email address' });
     }
-    const content = validateNewsletterInput({ ...req.body, audience: 'all_admins', targetIds: [] });
+    const content = validateNewsletterInput({ ...req.body, audience: 'all_admins', targetIds: [], excludedIds: [] });
     const result = await sendNewsletterEmail(email, content);
     if (!result.success) return res.status(502).json({ success: false, error: result.error || 'Send failed' });
     res.json({ success: true });
@@ -598,6 +599,15 @@ router.get('/newsletters/people', async (req, res) => {
     res.json({ success: true, data: await searchNewsletterPeople(role, String(req.query.q || '')) });
   } catch (error: any) {
     sendNewsletterError(res, error, 'Newsletter people search');
+  }
+});
+
+// Everyone an "all" audience reaches, for unchecking people to leave out.
+router.get('/newsletters/audience-people', async (req, res) => {
+  try {
+    res.json({ success: true, data: await listNewsletterAudiencePeople(req.query.audience as any) });
+  } catch (error: any) {
+    sendNewsletterError(res, error, 'Newsletter audience people');
   }
 });
 

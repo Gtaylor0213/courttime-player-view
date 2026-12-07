@@ -515,6 +515,8 @@ export interface NewsletterDraft {
   audience: NewsletterAudience;
   /** User ids (selected admins/players) or facility ids (selected clubs). */
   targetIds: string[];
+  /** User ids left out of an "all" audience. */
+  excludedIds: string[];
 }
 
 export interface NewsletterTarget {
@@ -531,6 +533,15 @@ export async function searchNewsletterPeople(role: 'admins' | 'players', q: stri
   }
 }
 
+/** Everyone an "all" audience reaches before anyone is left out. */
+export async function listNewsletterAudiencePeople(audience: NewsletterAudience) {
+  try {
+    return await supportFetch(`/newsletters/audience-people?audience=${encodeURIComponent(audience)}`);
+  } catch {
+    return { success: false, error: 'Failed to load who it goes to' };
+  }
+}
+
 export async function listNewsletterClubs() {
   try {
     return await supportFetch('/newsletters/clubs');
@@ -539,11 +550,11 @@ export async function listNewsletterClubs() {
   }
 }
 
-export async function countNewsletterAudience(audience: NewsletterAudience, targetIds: string[]) {
+export async function countNewsletterAudience(audience: NewsletterAudience, targetIds: string[], excludedIds: string[]) {
   try {
     return await supportFetch('/newsletters/count', {
       method: 'POST',
-      body: JSON.stringify({ audience, targetIds }),
+      body: JSON.stringify({ audience, targetIds, excludedIds }),
     });
   } catch {
     return { success: false, error: 'Failed to count recipients' };
@@ -585,7 +596,7 @@ export async function deleteNewsletterDraft(id: string) {
   }
 }
 
-export async function sendNewsletterTestEmail(email: string, draft: Omit<NewsletterDraft, 'audience' | 'targetIds'>) {
+export async function sendNewsletterTestEmail(email: string, draft: Omit<NewsletterDraft, 'audience' | 'targetIds' | 'excludedIds'>) {
   try {
     return await supportFetch('/newsletters/test', {
       method: 'POST',

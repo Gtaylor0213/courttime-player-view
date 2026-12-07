@@ -18,7 +18,8 @@ import { sendNewsletterEmail, type EmailSendResult } from './emailService';
  * Who an issue goes to. A club admin is anyone who is an active admin of a
  * club; a player is any other account; "clubs" means everyone in a club
  * (its active members and its admins). The selected_* audiences use
- * targetIds: user ids for admins/players, facility ids for clubs.
+ * targetIds: user ids for admins/players, facility ids for clubs. The all_*
+ * audiences can leave people out with excludedIds (user ids).
  */
 export type NewsletterAudience =
   | 'all_admins'
@@ -47,7 +48,11 @@ export interface NewsletterInput {
   audience: NewsletterAudience;
   /** User ids (selected admins/players) or facility ids (selected clubs); empty otherwise. */
   targetIds: string[];
+  /** User ids left out of an all_* audience; empty for the selected_* ones. */
+  excludedIds: string[];
 }
+
+type AudienceFields = Pick<NewsletterInput, 'audience' | 'targetIds'> & { excludedIds?: string[] };
 
 export interface Newsletter extends NewsletterInput {
   id: string;
@@ -119,7 +124,8 @@ const MAX_TARGETS = 2000;
 
 // Same exclusions as the app launch email: our own/demo/review addresses (all
 // on courttimeapp.com), smoke-test domains, the CourtTime Team sender, and
-// deleted accounts. $1 = team user id, $2 = target ids (text[]).
+// deleted accounts. $1 = team user id, $2 = target ids (text[]); recipientsSql
+// adds $3 = excluded user ids (text[]).
 const BASE_RECIPIENTS_WHERE = `
   u.deleted_at IS NULL
   AND u.email LIKE '%_@_%._%'
@@ -168,16 +174,25 @@ function recipientsSql(audience: NewsletterAudience): string {
     WHERE ${BASE_RECIPIENTS_WHERE} ${AUDIENCE_WHERE[audience]}
       -- Always reference $2 so Postgres can type it when the audience ignores it.
       AND $2::text[] IS NOT NULL
+      -- Left out by hand; by email, so another account on the same address can't stand in.
+      AND lower(u.email) NOT IN (
+        SELECT lower(x.email) FROM users x WHERE x.id::text = ANY($3::text[]) AND x.email IS NOT NULL
+      )
     ORDER BY lower(u.email), u.created_at
   `;
 }
 
-function audienceParams(newsletter: Pick<NewsletterInput, 'audience' | 'targetIds'>) {
-  return [COURTTIME_TEAM_USER_ID, isSelectedAudience(newsletter.audience) ? newsletter.targetIds : []];
+function audienceParams(newsletter: AudienceFields) {
+  const selected = isSelectedAudience(newsletter.audience);
+  return [
+    COURTTIME_TEAM_USER_ID,
+    selected ? newsletter.targetIds : [],
+    selected ? [] : newsletter.excludedIds ?? [],
+  ];
 }
 
 const NEWSLETTER_COLUMNS = `
-  n.id, n.subject, n.preheader, n.body, n.audience, n.target_ids AS "targetIds",
+  n.id, n.subject, n.preheader, n.body, n.audience, n.target_ids AS "targetIds", n.excluded_ids AS "excludedIds",
   n.created_at AS "createdAt", n.updated_at AS "updatedAt", n.sent_at AS "sentAt"
 `;
 
@@ -208,12 +223,19 @@ export function validateNewsletterInput(input: Partial<NewsletterInput> | undefi
     if (targetIds.length > MAX_TARGETS) throw new NewsletterError('Too many picked; use an "all" option instead');
     if (!targetIds.every((id) => valid.test(id))) throw new NewsletterError('Some picked recipients are not valid');
   }
-  return { subject, preheader: preheader || null, body, audience, targetIds };
+  return { subject, preheader: preheader || null, body, audience, targetIds, excludedIds: cleanExcludedIds(audience, input?.excludedIds) };
 }
 
-export async function listNewsletterRecipients(
-  newsletter: Pick<NewsletterInput, 'audience' | 'targetIds'>
-): Promise<NewsletterRecipient[]> {
+/** Left-out user ids for an all_* audience (deduped and checked); always empty for selected_*. */
+function cleanExcludedIds(audience: NewsletterAudience, raw: unknown): string[] {
+  if (isSelectedAudience(audience) || !Array.isArray(raw)) return [];
+  const ids = [...new Set(raw.map((id) => String(id).trim()).filter(Boolean))];
+  if (ids.length > MAX_TARGETS) throw new NewsletterError('Too many people left out; use a "selected" option instead');
+  if (!ids.every((id) => UUID_RE.test(id))) throw new NewsletterError('Some left-out recipients are not valid');
+  return ids;
+}
+
+export async function listNewsletterRecipients(newsletter: AudienceFields): Promise<NewsletterRecipient[]> {
   const result = await query(recipientsSql(newsletter.audience), audienceParams(newsletter));
   return result.rows;
 }
@@ -222,7 +244,7 @@ export async function listNewsletterRecipients(
 export async function listRemainingNewsletterRecipients(newsletter: Newsletter): Promise<NewsletterRecipient[]> {
   const result = await query(
     `SELECT r.* FROM (${recipientsSql(newsletter.audience)}) r
-     LEFT JOIN newsletter_sends s ON s.newsletter_id = $3 AND s.email = r.email
+     LEFT JOIN newsletter_sends s ON s.newsletter_id = $4 AND s.email = r.email
      WHERE s.email IS NULL OR s.status = 'failed'
      ORDER BY r.email`,
     [...audienceParams(newsletter), newsletter.id]
@@ -232,7 +254,7 @@ export async function listRemainingNewsletterRecipients(newsletter: Newsletter):
 
 /** Names for the picked admins, players or clubs, in the order they were picked. */
 export async function describeNewsletterTargets(
-  newsletter: Pick<NewsletterInput, 'audience' | 'targetIds'>
+  newsletter: AudienceFields
 ): Promise<NewsletterTarget[]> {
   if (!isSelectedAudience(newsletter.audience) || newsletter.targetIds.length === 0) return [];
   const result = newsletter.audience === 'selected_clubs'
@@ -277,6 +299,30 @@ export async function searchNewsletterPeople(
   return result.rows;
 }
 
+/**
+ * Everyone an all_* audience reaches before anyone is left out, with their
+ * clubs, for the console's "who it's going to" checklist.
+ */
+export async function listNewsletterAudiencePeople(audience: NewsletterAudience): Promise<NewsletterTarget[]> {
+  if (!NEWSLETTER_AUDIENCES.includes(audience) || isSelectedAudience(audience)) {
+    throw new NewsletterError('Choose an "all" audience');
+  }
+  const result = await query(
+    `SELECT r."userId" AS id, COALESCE(NULLIF(r."fullName", ''), r.email) AS label,
+       concat_ws(' · ', r.email, (
+         SELECT string_agg(f.name, ', ' ORDER BY f.name) FROM facilities f
+         WHERE EXISTS (SELECT 1 FROM facility_admins fa
+                       WHERE fa.facility_id = f.id AND fa.user_id = r."userId" AND fa.status = 'active')
+            OR EXISTS (SELECT 1 FROM facility_memberships fm
+                       WHERE fm.facility_id = f.id AND fm.user_id = r."userId" AND fm.status = 'active')
+       )) AS detail
+     FROM (${recipientsSql(audience)}) r
+     ORDER BY lower(COALESCE(NULLIF(r."fullName", ''), r.email))`,
+    audienceParams({ audience, targetIds: [], excludedIds: [] })
+  );
+  return result.rows;
+}
+
 /** Every club, with how many people "selected clubs" would reach in each. */
 export async function listNewsletterClubs(): Promise<(NewsletterTarget & { people: number })[]> {
   const result = await query(
@@ -306,7 +352,8 @@ export async function countNewsletterAudience(input: Partial<NewsletterInput>): 
     if (targetIds.length === 0) return 0;
     if (!targetIds.every((id) => valid.test(id))) throw new NewsletterError('Some picked recipients are not valid');
   }
-  return (await listNewsletterRecipients({ audience, targetIds })).length;
+  const excludedIds = cleanExcludedIds(audience, input?.excludedIds);
+  return (await listNewsletterRecipients({ audience, targetIds, excludedIds })).length;
 }
 
 export async function listNewsletters(): Promise<NewsletterListItem[]> {
@@ -335,12 +382,12 @@ export async function getNewsletter(id: string): Promise<Newsletter> {
 }
 
 export async function createNewsletter(input: Partial<NewsletterInput>): Promise<Newsletter> {
-  const { subject, preheader, body, audience, targetIds } = validateNewsletterInput(input);
+  const { subject, preheader, body, audience, targetIds, excludedIds } = validateNewsletterInput(input);
   const result = await query(
-    `INSERT INTO newsletters AS n (subject, preheader, body, audience, target_ids)
-     VALUES ($1, $2, $3, $4, $5)
+    `INSERT INTO newsletters AS n (subject, preheader, body, audience, target_ids, excluded_ids)
+     VALUES ($1, $2, $3, $4, $5, $6)
      RETURNING ${NEWSLETTER_COLUMNS}`,
-    [subject, preheader, body, audience, targetIds]
+    [subject, preheader, body, audience, targetIds, excludedIds]
   );
   return result.rows[0];
 }
@@ -348,13 +395,13 @@ export async function createNewsletter(input: Partial<NewsletterInput>): Promise
 /** Drafts only: once Send has been pressed the words and audience are fixed. */
 export async function updateNewsletter(id: string, input: Partial<NewsletterInput>): Promise<Newsletter> {
   checkId(id);
-  const { subject, preheader, body, audience, targetIds } = validateNewsletterInput(input);
+  const { subject, preheader, body, audience, targetIds, excludedIds } = validateNewsletterInput(input);
   const result = await query(
     `UPDATE newsletters AS n
-     SET subject = $2, preheader = $3, body = $4, audience = $5, target_ids = $6, updated_at = NOW()
+     SET subject = $2, preheader = $3, body = $4, audience = $5, target_ids = $6, excluded_ids = $7, updated_at = NOW()
      WHERE n.id = $1 AND n.sent_at IS NULL
      RETURNING ${NEWSLETTER_COLUMNS}`,
-    [id, subject, preheader, body, audience, targetIds]
+    [id, subject, preheader, body, audience, targetIds, excludedIds]
   );
   if (result.rows.length === 0) {
     await getNewsletter(id); // 404 when it doesn't exist

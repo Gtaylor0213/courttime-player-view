@@ -15,7 +15,8 @@ let newsletter: Record<string, any> | null = null;
 let sends = new Map<string, SendRow>();
 const key = (id: string, email: string) => `${id}|${email}`;
 
-function audienceOf(audience: string, ids: string[]): Person[] {
+function audienceOf(audience: string, ids: string[], excluded: string[] = []): Person[] {
+  const excludedEmails = people.filter((p) => excluded.includes(p.userId)).map((p) => p.email);
   const pick = {
     all_admins: (p: Person) => p.admin,
     selected_admins: (p: Person) => p.admin && ids.includes(p.userId),
@@ -24,15 +25,15 @@ function audienceOf(audience: string, ids: string[]): Person[] {
     all_clubs: (p: Person) => p.clubs.length > 0,
     selected_clubs: (p: Person) => p.clubs.some((c) => ids.includes(c)),
   }[audience]!;
-  return people.filter(pick);
+  return people.filter((p) => pick(p) && !excludedEmails.includes(p.email));
 }
 
 const queryMock = vi.fn(async (sql: string, params: any[] = []) => {
-  if (sql.includes('LEFT JOIN newsletter_sends s ON s.newsletter_id = $3')) {
+  if (sql.includes('LEFT JOIN newsletter_sends s ON s.newsletter_id = $4')) {
     return {
-      rows: audienceOf(newsletter!.audience, params[1])
+      rows: audienceOf(newsletter!.audience, params[1], params[2])
         .filter((r) => {
-          const row = sends.get(key(params[2], r.email));
+          const row = sends.get(key(params[3], r.email));
           return !row || row.status === 'failed';
         })
         .map(({ userId, email, fullName }) => ({ userId, email, fullName })),
@@ -53,7 +54,7 @@ const queryMock = vi.fn(async (sql: string, params: any[] = []) => {
   }
   if (sql.includes('UPDATE newsletters AS n')) {
     if (!newsletter || newsletter.sentAt) return { rows: [] };
-    Object.assign(newsletter, { subject: params[1], preheader: params[2], body: params[3], audience: params[4], targetIds: params[5] });
+    Object.assign(newsletter, { subject: params[1], preheader: params[2], body: params[3], audience: params[4], targetIds: params[5], excludedIds: params[6] });
     return { rows: [newsletter] };
   }
   if (sql.includes('INSERT INTO newsletter_sends')) {
@@ -120,7 +121,7 @@ describe('newsletter validation', () => {
     expect(() => validateNewsletterInput({ subject: 'x', body: '  ', audience: 'all_admins' })).toThrow(/Write/);
     expect(() => validateNewsletterInput({ subject: 'x', body: 'y', audience: 'admins' as any })).toThrow(/Choose/);
     expect(validateNewsletterInput({ subject: ' S ', preheader: ' ', body: 'B\n\n', audience: 'all_players' }))
-      .toEqual({ subject: 'S', preheader: null, body: 'B', audience: 'all_players', targetIds: [] });
+      .toEqual({ subject: 'S', preheader: null, body: 'B', audience: 'all_players', targetIds: [], excludedIds: [] });
   });
 
   it('needs picks for the selected audiences and drops them for the "all" ones', () => {
@@ -132,6 +133,13 @@ describe('newsletter validation', () => {
     expect(validateNewsletterInput({ ...base, audience: 'selected_players', targetIds: [U1, U1, U2] }).targetIds).toEqual([U1, U2]);
     expect(validateNewsletterInput({ ...base, audience: 'selected_clubs', targetIds: ['oak-club'] }).targetIds).toEqual(['oak-club']);
     expect(validateNewsletterInput({ ...base, audience: 'all_clubs', targetIds: ['oak'] }).targetIds).toEqual([]);
+  });
+
+  it('keeps left-out people only for the "all" audiences', () => {
+    const base = { subject: 'S', body: 'B' };
+    expect(validateNewsletterInput({ ...base, audience: 'all_admins', excludedIds: [U2, U2] }).excludedIds).toEqual([U2]);
+    expect(validateNewsletterInput({ ...base, audience: 'selected_admins', targetIds: [U1], excludedIds: [U2] }).excludedIds).toEqual([]);
+    expect(() => validateNewsletterInput({ ...base, audience: 'all_admins', excludedIds: ['bad'] })).toThrow(/not valid/);
   });
 });
 
@@ -151,11 +159,26 @@ describe('newsletter audiences', () => {
     expect(sendMock.mock.calls.map((c) => c[0])).toEqual(expected);
   });
 
-  it('passes picks to the query only for selected audiences', async () => {
-    Object.assign(newsletter!, { audience: 'all_admins', targetIds: ['oak'] });
+  it('passes picks to the query only for selected audiences, and left-outs only for "all" ones', async () => {
+    queryMock.mockClear();
+    Object.assign(newsletter!, { audience: 'all_admins', targetIds: ['oak'], excludedIds: [U2] });
     await getNewsletterSummary(ID);
-    const call = queryMock.mock.calls.find(([sql]) => sql.includes('s.newsletter_id = $3'))!;
-    expect(call[1]![1]).toEqual([]);
+    let call = queryMock.mock.calls.find(([sql]) => sql.includes('s.newsletter_id = $4'))!;
+    expect(call[1]!.slice(1, 3)).toEqual([[], [U2]]);
+
+    queryMock.mockClear();
+    Object.assign(newsletter!, { audience: 'selected_admins', targetIds: [U1], excludedIds: [U1] });
+    await getNewsletterSummary(ID);
+    call = queryMock.mock.calls.find(([sql]) => sql.includes('s.newsletter_id = $4'))!;
+    expect(call[1]!.slice(1, 3)).toEqual([[U1], []]);
+  });
+
+  it('all admins minus the ones left out, including their other accounts on the same email', async () => {
+    people.push({ userId: 'aaaaaaaa-0000-4000-8000-000000000005', email: 'b@club.com', fullName: 'Bo (old)', admin: true, clubs: [] });
+    Object.assign(newsletter!, { audience: 'all_admins', targetIds: [], excludedIds: [U2] });
+    await startNewsletterSend(ID, 1, noWait);
+    await finish();
+    expect(sendMock.mock.calls.map((c) => c[0])).toEqual(['a@club.com']);
   });
 
   it('names the picks, flagging ones that no longer exist', async () => {

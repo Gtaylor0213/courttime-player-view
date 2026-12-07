@@ -64,6 +64,7 @@ const STARTER: NewsletterDraft = {
   preheader: '',
   audience: 'all_admins',
   targetIds: [],
+  excludedIds: [],
   body: `Hello CourtTime Admins,
 
 A quick note on what's new in CourtTime.
@@ -85,11 +86,13 @@ Founder, CourtTime`,
 
 function sameDraft(a: NewsletterDraft, b: NewsletterDraft) {
   return a.subject === b.subject && (a.preheader || '') === (b.preheader || '') && a.body === b.body &&
-    a.audience === b.audience && a.targetIds.join(',') === b.targetIds.join(',');
+    a.audience === b.audience && a.targetIds.join(',') === b.targetIds.join(',') &&
+    a.excludedIds.join(',') === b.excludedIds.join(',');
 }
 
 function toDraft(n: NewsletterDraft): NewsletterDraft {
-  return { subject: n.subject, preheader: n.preheader || '', body: n.body, audience: n.audience, targetIds: n.targetIds ?? [] };
+  return { subject: n.subject, preheader: n.preheader || '', body: n.body, audience: n.audience, targetIds: n.targetIds ?? [],
+    excludedIds: n.excludedIds ?? [] };
 }
 
 function formatDate(iso: string) {
@@ -415,10 +418,11 @@ export function SupportNewsletter() {
                 <NewsletterAudiencePicker
                   audience={draft.audience}
                   targetIds={draft.targetIds}
+                  excludedIds={draft.excludedIds}
                   knownTargets={summary?.targets ?? []}
                   disabled={locked}
-                  onChange={(audience: NewsletterAudience, targetIds: string[]) =>
-                    setDraft((d) => ({ ...d, audience, targetIds }))}
+                  onChange={(audience: NewsletterAudience, targetIds: string[], excludedIds: string[]) =>
+                    setDraft((d) => ({ ...d, audience, targetIds, excludedIds }))}
                   onCount={setLiveCount}
                 />
 

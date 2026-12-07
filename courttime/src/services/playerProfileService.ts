@@ -134,11 +134,14 @@ export async function updatePlayerProfile(
     if (updates.firstName !== undefined) {
       userFields.push(`first_name = $${userParamIndex++}`);
       userValues.push(updates.firstName);
-      // Also update full_name
-      const lastName = updates.lastName;
-      if (lastName !== undefined || userFields.length > 0) {
+      // Also update full_name. When only the first name changes, keep the
+      // stored last name (it used to be dropped, leaving e.g. "Erum ").
+      if (updates.lastName !== undefined) {
         userFields.push(`full_name = $${userParamIndex++}`);
-        userValues.push(`${updates.firstName} ${lastName || ''}`);
+        userValues.push(`${updates.firstName} ${updates.lastName || ''}`.trim());
+      } else {
+        userFields.push(`full_name = TRIM($${userParamIndex++}::text || ' ' || COALESCE(last_name, ''))`);
+        userValues.push(updates.firstName);
       }
     }
 

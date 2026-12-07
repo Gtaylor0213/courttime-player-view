@@ -35,6 +35,7 @@ import { AdminPaymentLockoutCard } from '../../src/components/AdminPaymentLockou
 import { isStripeConnectReadyFromResponse } from '../../../shared/api/core';
 import {
   filterAndSortMembers,
+  formatMemberAddress,
   memberAddressText,
   MEMBER_SORT_OPTIONS,
   type MemberSortKey,
@@ -221,7 +222,14 @@ export default function AdminMembersScreen() {
               <View style={styles.memberMain}>
                 <Text style={styles.memberName}>{m.fullName}</Text>
                 <Text style={styles.memberEmail}>{m.email}</Text>
-                {memberAddressText(m) || m.startDate ? (
+                {m.status === 'pending' ? (
+                  // Pending requests show the whole address so an admin can vet it before approving.
+                  memberAddressText(m) ? (
+                    <Text style={styles.memberEmail}>{formatMemberAddress(m)}</Text>
+                  ) : (
+                    <Text style={styles.missingText}>No address on file</Text>
+                  )
+                ) : memberAddressText(m) || m.startDate ? (
                   <Text style={styles.memberEmail} numberOfLines={1}>
                     {[memberAddressText(m), m.startDate ? `Joined ${formatJoined(m.startDate)}` : '']
                       .filter(Boolean)
@@ -390,7 +398,36 @@ function MemberDetailModal({
             </TouchableOpacity>
           </View>
           <ScrollView keyboardShouldPersistTaps="handled">
-            <Text style={styles.sheetDesc}>{member.email}</Text>
+            {member.firstName || member.lastName ? (
+              <View style={styles.nameRow}>
+                <View style={styles.nameCol}>
+                  <Text style={styles.detailLabel}>First name</Text>
+                  <Text style={styles.detailValue}>{member.firstName || '—'}</Text>
+                </View>
+                <View style={styles.nameCol}>
+                  <Text style={styles.detailLabel}>Last name</Text>
+                  <Text style={styles.detailValue}>{member.lastName || '—'}</Text>
+                </View>
+              </View>
+            ) : null}
+            <View style={styles.detailLine}>
+              <Ionicons name="mail-outline" size={16} color={Colors.textMuted} />
+              <Text style={styles.detailText} selectable>{member.email}</Text>
+            </View>
+            {member.phone ? (
+              <View style={styles.detailLine}>
+                <Ionicons name="call-outline" size={16} color={Colors.textMuted} />
+                <Text style={styles.detailText} selectable>{member.phone}</Text>
+              </View>
+            ) : null}
+            <View style={styles.detailLine}>
+              <Ionicons name="location-outline" size={16} color={Colors.textMuted} />
+              {memberAddressText(member) ? (
+                <Text style={styles.detailText} selectable>{formatMemberAddress(member)}</Text>
+              ) : (
+                <Text style={[styles.detailText, styles.missingText]}>No address on file</Text>
+              )}
+            </View>
 
             <View style={styles.badgeRow}>
               <StatusBadge status={member.status} />
@@ -553,8 +590,14 @@ const styles = StyleSheet.create({
     maxHeight: '88%',
   },
   sheetHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: Spacing.sm },
-  sheetTitle: { fontSize: FontSize.lg, fontFamily: FontFamily.bold, color: Colors.text },
-  sheetDesc: { fontSize: FontSize.sm, color: Colors.textSecondary, marginBottom: Spacing.sm },
+  sheetTitle: { flex: 1, marginRight: Spacing.sm, fontSize: FontSize.lg, fontFamily: FontFamily.bold, color: Colors.text },
+  nameRow: { flexDirection: 'row', gap: Spacing.md, marginBottom: Spacing.sm },
+  nameCol: { flex: 1 },
+  detailLabel: { fontSize: FontSize.xs, color: Colors.textSecondary },
+  detailValue: { fontSize: FontSize.sm, fontFamily: FontFamily.semiBold, color: Colors.text },
+  detailLine: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.xs, marginBottom: 6 },
+  detailText: { flex: 1, fontSize: FontSize.sm, color: Colors.textSecondary },
+  missingText: { fontSize: FontSize.xs, fontStyle: 'italic', color: Colors.warning, marginTop: 1 },
   memberNumberRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginBottom: Spacing.sm },
   sectionLabel: {
     fontSize: FontSize.sm,

@@ -57,6 +57,13 @@ export function memberAddressText(member: MemberListRow): string {
     .join(' ');
 }
 
+/** Readable one-line address for admin screens: "123 Oak St, Austin, TX 78701". */
+export function formatMemberAddress(member: MemberListRow): string {
+  const clean = (part?: string | null) => String(part ?? '').trim();
+  const stateZip = [clean(member.state), clean(member.zipCode)].filter(Boolean).join(' ');
+  return [clean(member.streetAddress), clean(member.city), stateZip].filter(Boolean).join(', ');
+}
+
 /** `YYYY-MM-DD` portion of the date joined, or '' when missing. */
 function joinedDay(member: MemberListRow): string {
   return String(member.startDate ?? '').slice(0, 10);

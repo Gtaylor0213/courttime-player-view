@@ -156,6 +156,8 @@ export interface AdminMemberRow {
   userId: string;
   email: string;
   fullName: string;
+  firstName?: string | null;
+  lastName?: string | null;
   phone?: string | null;
   streetAddress?: string | null;
   city?: string | null;

@@ -1,4 +1,4 @@
-import { filterAndSortMembers, memberLastName } from '../memberListFilter';
+import { filterAndSortMembers, formatMemberAddress, memberLastName } from '../memberListFilter';
 
 const members = [
   { fullName: 'Ann Zimmer', email: 'ann@x.com', status: 'active', streetAddress: '12 Oak Ln', city: 'Reno', state: 'NV', zipCode: '89501', startDate: '2026-03-10' },
@@ -15,6 +15,14 @@ describe('memberLastName', () => {
     expect(memberLastName('Bob Adams Jr.')).toBe('Adams');
     expect(memberLastName('Cher')).toBe('Cher');
     expect(memberLastName('')).toBe('');
+  });
+});
+
+describe('formatMemberAddress', () => {
+  it('reads as street, city, state zip', () => {
+    expect(formatMemberAddress(members[0])).toBe('12 Oak Ln, Reno, NV 89501');
+    expect(formatMemberAddress({ streetAddress: ' 5 Elm St ', zipCode: '89501' })).toBe('5 Elm St, 89501');
+    expect(formatMemberAddress(members[3])).toBe('');
   });
 });
 

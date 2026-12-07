@@ -10,6 +10,8 @@ export interface MemberWithProfile {
   userId: string;
   email: string;
   fullName: string;
+  firstName?: string | null;
+  lastName?: string | null;
   membershipId: string;
   membershipType: string;
   status: 'active' | 'pending' | 'expired' | 'suspended';
@@ -48,6 +50,17 @@ export interface MemberUpdateData {
 }
 
 /**
+ * The member's name for admin screens. first_name/last_name are what the
+ * profile editor keeps current; users.full_name can lag behind them (e.g. it
+ * was saved as "Erum " with the last name dropped), so prefer the two parts
+ * and fall back to full_name only when both are empty.
+ */
+const MEMBER_NAME_SQL = `COALESCE(
+          NULLIF(TRIM(CONCAT_WS(' ', NULLIF(TRIM(u.first_name), ''), NULLIF(TRIM(u.last_name), ''))), ''),
+          TRIM(u.full_name)
+        )`;
+
+/**
  * Get all members for a facility with their profiles
  */
 export async function getFacilityMembers(facilityId: string, searchTerm?: string): Promise<MemberWithProfile[]> {
@@ -66,7 +79,9 @@ export async function getFacilityMembers(facilityId: string, searchTerm?: string
     let queryText = `SELECT
         u.id as "userId",
         u.email,
-        u.full_name as "fullName",
+        ${MEMBER_NAME_SQL} as "fullName",
+        NULLIF(TRIM(u.first_name), '') as "firstName",
+        NULLIF(TRIM(u.last_name), '') as "lastName",
         u.phone,
         u.street_address as "streetAddress",
         u.city,
@@ -99,6 +114,7 @@ export async function getFacilityMembers(facilityId: string, searchTerm?: string
     if (searchTerm) {
       queryText += ` AND (
         LOWER(u.full_name) LIKE LOWER($2)
+        OR LOWER(${MEMBER_NAME_SQL}) LIKE LOWER($2)
         OR LOWER(u.email) LIKE LOWER($2)
         OR LOWER(u.street_address) LIKE LOWER($2)
       )`;
@@ -125,7 +141,9 @@ export async function getMemberDetails(facilityId: string, userId: string): Prom
       `SELECT
         u.id as "userId",
         u.email,
-        u.full_name as "fullName",
+        ${MEMBER_NAME_SQL} as "fullName",
+        NULLIF(TRIM(u.first_name), '') as "firstName",
+        NULLIF(TRIM(u.last_name), '') as "lastName",
         u.phone,
         u.street_address as "streetAddress",
         u.city,

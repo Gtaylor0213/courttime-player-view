@@ -16,7 +16,7 @@ import { LockMemberPaymentDialog, type LockMemberTarget } from './LockMemberPaym
 import { toast } from 'sonner';
 import { useAuth } from '../../contexts/AuthContext';
 import { isSessionAuthError } from '../../../shared/utils/sessionAuth';
-import { filterAndSortMembers, memberAddressText, MEMBER_SORT_OPTIONS, type MemberSortKey } from '../../../shared/utils/memberListFilter';
+import { filterAndSortMembers, formatMemberAddress, memberAddressText, MEMBER_SORT_OPTIONS, type MemberSortKey } from '../../../shared/utils/memberListFilter';
 import { useAppContext } from '../../contexts/AppContext';
 import { HouseholdManagement } from './HouseholdManagement';
 import { AddressWhitelistPanel } from './AddressWhitelistPanel';
@@ -25,6 +25,8 @@ interface Member {
   userId: string;
   email: string;
   fullName: string;
+  firstName?: string | null;
+  lastName?: string | null;
   membershipId: string;
   membershipType: string;
   status: 'active' | 'pending' | 'expired' | 'suspended';
@@ -517,15 +519,31 @@ export function MemberManagement() {
                       className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-2 border rounded-lg bg-white hover:bg-gray-50 transition-colors cursor-pointer"
                       onClick={() => openMemberDetails(member)}
                     >
-                      <div className="flex items-center gap-3 min-w-0">
+                      <div className="flex items-start gap-3 min-w-0">
                         <Avatar className="h-8 w-8 flex-shrink-0 hidden md:flex">
                           <AvatarFallback className="text-xs">{getInitials(member.fullName)}</AvatarFallback>
                         </Avatar>
-                        <div className="min-w-0">
-                          <div className="font-medium text-sm truncate">{member.fullName}</div>
-                          <div className="text-xs text-gray-500 truncate">
-                            {member.email}
-                            {memberAddressText(member) && ` · ${memberAddressText(member)}`}
+                        {/* Wraps instead of truncating so admins can read the
+                            whole name and address on a phone before approving. */}
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="font-medium text-sm break-words">{member.fullName}</div>
+                          <div className="flex items-start gap-1.5 text-xs text-gray-600">
+                            <Mail className="h-3.5 w-3.5 text-gray-400 flex-shrink-0 mt-px" />
+                            <span className="break-all">{member.email}</span>
+                          </div>
+                          {member.phone && (
+                            <div className="flex items-start gap-1.5 text-xs text-gray-600">
+                              <Phone className="h-3.5 w-3.5 text-gray-400 flex-shrink-0 mt-px" />
+                              <span>{member.phone}</span>
+                            </div>
+                          )}
+                          <div className="flex items-start gap-1.5 text-xs text-gray-600">
+                            <MapPin className="h-3.5 w-3.5 text-gray-400 flex-shrink-0 mt-px" />
+                            {memberAddressText(member) ? (
+                              <span className="break-words">{formatMemberAddress(member)}</span>
+                            ) : (
+                              <span className="italic text-amber-700">No address on file</span>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -709,6 +727,12 @@ export function MemberManagement() {
                                 )}
                               </div>
                               <div className="text-xs text-gray-500 truncate">{member.email}</div>
+                              {/* The address column only fits on desktop; show it under the email elsewhere. */}
+                              {member.streetAddress && (
+                                <div className="text-xs text-gray-500 truncate lg:hidden" title={memberAddressText(member)}>
+                                  {member.streetAddress}
+                                </div>
+                              )}
                             </div>
                             <div className="hidden md:flex items-center gap-6 text-xs text-gray-600">
                               <span className="hidden lg:block w-44 truncate" title={memberAddressText(member)}>
@@ -1118,10 +1142,22 @@ export function MemberManagement() {
                 {/* Contact Info */}
                 <div className="space-y-3">
                   <h4 className="text-sm font-medium text-gray-700">Contact Information</h4>
+                  {(selectedMember.firstName || selectedMember.lastName) && (
+                    <div className="grid grid-cols-2 gap-3 text-sm">
+                      <div>
+                        <span className="text-gray-500">First Name</span>
+                        <div className="font-medium break-words">{selectedMember.firstName || '—'}</div>
+                      </div>
+                      <div>
+                        <span className="text-gray-500">Last Name</span>
+                        <div className="font-medium break-words">{selectedMember.lastName || '—'}</div>
+                      </div>
+                    </div>
+                  )}
                   <div className="grid gap-2 text-sm">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
                       <Mail className="h-4 w-4 text-gray-400 flex-shrink-0" />
-                      <span>{selectedMember.email}</span>
+                      <span className="break-all">{selectedMember.email}</span>
                     </div>
                     {selectedMember.phone && (
                       <div className="flex items-center gap-2">
@@ -1132,14 +1168,15 @@ export function MemberManagement() {
                   </div>
                 </div>
 
-                {/* Address */}
-                {selectedMember.streetAddress && (
-                  <div className="space-y-3">
-                    <h4 className="text-sm font-medium text-gray-700">Address</h4>
-                    <div className="flex items-start gap-2 text-sm">
-                      <MapPin className="h-4 w-4 text-gray-400 flex-shrink-0 mt-0.5" />
-                      <div>
-                        <div>{selectedMember.streetAddress}</div>
+                {/* Address — always shown so an admin approving a request can
+                    tell "no address given" apart from "address hidden". */}
+                <div className="space-y-3">
+                  <h4 className="text-sm font-medium text-gray-700">Address</h4>
+                  <div className="flex items-start gap-2 text-sm">
+                    <MapPin className="h-4 w-4 text-gray-400 flex-shrink-0 mt-0.5" />
+                    {memberAddressText(selectedMember) ? (
+                      <div className="break-words">
+                        {selectedMember.streetAddress && <div>{selectedMember.streetAddress}</div>}
                         {(selectedMember.city || selectedMember.state || selectedMember.zipCode) && (
                           <div>
                             {[selectedMember.city, selectedMember.state].filter(Boolean).join(', ')}
@@ -1147,9 +1184,11 @@ export function MemberManagement() {
                           </div>
                         )}
                       </div>
-                    </div>
+                    ) : (
+                      <span className="italic text-amber-700">No address on file</span>
+                    )}
                   </div>
-                )}
+                </div>
 
                 {/* Membership Details */}
                 <div className="space-y-3">

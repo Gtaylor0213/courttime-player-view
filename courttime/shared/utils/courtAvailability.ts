@@ -102,6 +102,65 @@ export function buildTimeSlotsFromAvailability(
   return slots;
 }
 
+/** Step between the start/end times the booking forms offer: every 15 minutes, as on the web. */
+export const BOOKING_TIME_STEP_MINUTES = 15;
+
+/**
+ * Bookable times at BOOKING_TIME_STEP_MINUTES, whatever the court's slot size.
+ * A time is taken if any booking or blackout overlaps it, so a booking that
+ * starts off the grid (say 7:10) still blocks 7:00 and 7:15. Pass the booking
+ * being edited as `exclude` so its own times stay open.
+ */
+export function buildBookingTimeSlots(
+  data: CourtAvailabilityData,
+  selectedDate: string,
+  todayYmd: string,
+  exclude?: { startTime: string; endTime: string }
+): TimeSlot[] {
+  if (!data.isOpen) return [];
+  const step = BOOKING_TIME_STEP_MINUTES;
+  const openMin = Math.ceil(parseHHMMToMinutes(data.operatingHours.open) / step) * step;
+  const closeMin = parseHHMMToMinutes(data.operatingHours.close);
+
+  const taken: Array<{ start: number; end: number }> = [];
+  const excludeStart = exclude ? parseHHMMToMinutes(exclude.startTime) : NaN;
+  const excludeEnd = exclude ? parseHHMMToMinutes(exclude.endTime) : NaN;
+  let excluded = false;
+  for (const row of data.existingBookings || []) {
+    const bounds = bookingBounds(row);
+    if (!bounds) continue;
+    const start = parseHHMMToMinutes(bounds.start);
+    const end = parseHHMMToMinutes(bounds.end);
+    if (!excluded && start === excludeStart && end === excludeEnd) {
+      excluded = true;
+      continue;
+    }
+    taken.push({ start, end });
+  }
+  if (data.blackouts?.length && data.date) {
+    for (const range of blackoutsToBlockedRanges(data.blackouts, data.date, ['*'])) {
+      taken.push({ start: parseHHMMToMinutes(range.startTime), end: parseHHMMToMinutes(range.endTime) });
+    }
+  }
+
+  const isToday = selectedDate === todayYmd;
+  const now = new Date();
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+  const slots: TimeSlot[] = [];
+  for (let t = openMin; t + step <= closeMin; t += step) {
+    const endT = t + step;
+    // A slot stays bookable until it ends: 7:00–7:15 is still open at 7:05.
+    const slotPast = isToday && nowMinutes >= endT;
+    const overlaps = taken.some((r) => t < r.end && endT > r.start);
+    slots.push({
+      startTime: `${formatMinutesAsHHMM(t)}:00`,
+      endTime: `${formatMinutesAsHHMM(endT)}:00`,
+      available: !overlaps && !slotPast,
+    });
+  }
+  return slots;
+}
+
 /**
  * Open start times with the end of each contiguous open run — what Quick
  * Reserve lists per court. Exported for tests.

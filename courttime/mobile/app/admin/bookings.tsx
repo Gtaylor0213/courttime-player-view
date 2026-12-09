@@ -23,7 +23,7 @@ import { bookingSeriesEndpoints } from '../../src/api/endpoints';
 import { groupBookingsBySeries, minutesBetween } from '../../src/utils/adminBookings';
 import { courtIdsOnBookingDates, diffCourtIds } from '../../../shared/utils/recurrence';
 import { generateWeeklyDates, WEEKDAY_NAMES } from '../../src/utils/recurringDates';
-import { buildTimeSlotsFromAvailability, type CourtAvailabilityData } from '../../../shared/utils/courtAvailability';
+import { buildBookingTimeSlots, type CourtAvailabilityData } from '../../../shared/utils/courtAvailability';
 import { Card } from '../../src/components/Card';
 import { Input } from '../../src/components/Input';
 import { Button } from '../../src/components/Button';
@@ -627,7 +627,7 @@ function CreateTab({
       const starts = new Set<string>();
       for (const res of results) {
         if (!res.success || !res.data) continue;
-        const slots = buildTimeSlotsFromAvailability(res.data as CourtAvailabilityData, date, todayYmd());
+        const slots = buildBookingTimeSlots(res.data as CourtAvailabilityData, date, todayYmd());
         slots.filter((s) => s.available).forEach((s) => starts.add(s.startTime));
       }
       const sorted = [...starts].sort();

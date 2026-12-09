@@ -96,6 +96,8 @@ import {
 } from '../../../shared/utils/recurrence';
 import {
   buildTimeSlotsFromAvailability,
+  buildBookingTimeSlots,
+  BOOKING_TIME_STEP_MINUTES,
   parseHHMMToMinutes,
   formatMinutesAsHHMM,
   type CourtAvailabilityData,
@@ -129,7 +131,7 @@ function computeAvailableEndTimesHHMM(slots: TimeSlot[], startHHMM: string): str
   const slotDur =
     slots.length >= 2
       ? parseHHMMToMinutes(slots[1].startTime) - parseHHMMToMinutes(slots[0].startTime)
-      : 30;
+      : BOOKING_TIME_STEP_MINUTES;
   const lastSlot = slots[slots.length - 1];
   const closeMin = lastSlot ? parseHHMMToMinutes(lastSlot.endTime) : startMin + 120;
   let maxEnd = closeMin;
@@ -538,7 +540,7 @@ export default function BookCourtScreen() {
 
     if (res.success && res.data) {
       const data = res.data as AvailabilityResponse;
-      setTimeSlots(buildTimeSlotsFromAvailability(data, selectedDate, getTodayString()));
+      setTimeSlots(buildBookingTimeSlots(data, selectedDate, getTodayString()));
     } else {
       setTimeSlots([]);
     }
@@ -682,7 +684,7 @@ export default function BookCourtScreen() {
       }
 
       if (res.data) {
-        slots = buildTimeSlotsFromAvailability(res.data as AvailabilityResponse, selectedDate, getTodayString());
+        slots = buildBookingTimeSlots(res.data as AvailabilityResponse, selectedDate, getTodayString());
       }
 
       const starts = slots.filter((s) => s.available).map((s) => s.startTime.slice(0, 5));
@@ -706,7 +708,7 @@ export default function BookCourtScreen() {
       const endOpts = computeAvailableEndTimesHHMM(slots, pickStart);
       let pickEnd = end5;
       if (endOpts.length === 0) {
-        pickEnd = formatMinutesAsHHMM(parseHHMMToMinutes(pickStart) + 30);
+        pickEnd = formatMinutesAsHHMM(parseHHMMToMinutes(pickStart) + BOOKING_TIME_STEP_MINUTES);
       } else if (!endOpts.includes(end5)) {
         const targetEnd = parseHHMMToMinutes(end5);
         const atOrBefore = endOpts.filter((e) => parseHHMMToMinutes(e) <= targetEnd);
@@ -1341,7 +1343,7 @@ export default function BookCourtScreen() {
 
   // Get available end times based on selected start time
   // Max end = next booking start time or closing time, whichever comes first
-  // Min end = start + 30 min (one slot)
+  // Min end = start + 15 min (one step)
   const getAvailableEndTimes = (startTime: string): string[] =>
     computeAvailableEndTimesHHMM(timeSlots, startTime);
 

@@ -27,6 +27,12 @@ import { api, paymentApi } from '../api/client';
 import { courtBookingCheckoutUrls } from '../../../shared/utils/mobileCheckoutUrls';
 import { MiniCalendar } from './MiniCalendar';
 import { TimePicker } from './TimePicker';
+import {
+  buildBookingTimeSlots,
+  BOOKING_TIME_STEP_MINUTES,
+  type CourtAvailabilityData,
+  type TimeSlot,
+} from '../../../shared/utils/courtAvailability';
 import { Colors, Spacing, FontSize, BorderRadius, FontFamily } from '../constants/theme';
 import { useFeatureFlags } from '../contexts/FeatureFlagContext';
 import { useAuth } from '../contexts/AuthContext';
@@ -89,8 +95,7 @@ export function EditBookingModal({ booking, visible, onClose, onSaved }: Props) 
   const [startTime, setStartTime] = useState('');
   const [endTime, setEndTime] = useState('');
   const [showCalendar, setShowCalendar] = useState(false);
-  const [availableStarts, setAvailableStarts] = useState<string[]>([]);
-  const [availableEnds, setAvailableEnds] = useState<string[]>([]);
+  const [slots, setSlots] = useState<TimeSlot[]>([]);
   const [saving, setSaving] = useState(false);
   const [violations, setViolations] = useState<RuleViolation[]>([]);
 
@@ -123,83 +128,57 @@ export function EditBookingModal({ booking, visible, onClose, onSaved }: Props) 
     });
   }, [booking, visible]);
 
-  // Fetch availability whenever date or court changes — exclude the original
-  // booking from conflicts so the user can keep the same slot if they only
-  // changed e.g. duration.
+  // Fetch availability whenever date or court changes. The booking being
+  // edited doesn't block itself, so the user can keep its times and change
+  // only e.g. the length.
   useEffect(() => {
     if (!booking || !courtId || !date) return;
     let cancelled = false;
     (async () => {
       const res = await api.get(`/api/court-config/${courtId}/availability?date=${date}`);
       if (cancelled || !res.success || !res.data) return;
-      const data = res.data;
-      if (!data.isOpen) {
-        setAvailableStarts([]);
-        return;
-      }
-      const slotDur = data.slotDuration || 30;
-      const [openH, openM] = data.operatingHours.open.split(':').map(Number);
-      const [closeH, closeM] = data.operatingHours.close.split(':').map(Number);
-      const bookedTimes = new Set(
-        (data.existingBookings || [])
-          .filter((b: any) => !(b.id === booking.id || b.bookingId === booking.id))
-          .map((b: any) => b.startTime)
-      );
-
-      const isToday = date === toDateString(new Date());
-      const now = new Date();
-      const starts: string[] = [];
-      let h = openH, m = openM;
-      while (h < closeH || (h === closeH && m < closeM)) {
-        const t = `${pad(h)}:${pad(m)}`;
-        const slotPast = isToday && (h < now.getHours() || (h === now.getHours() && m <= now.getMinutes()));
-        if (!bookedTimes.has(`${t}:00`) && !slotPast) starts.push(t);
-        m += slotDur;
-        if (m >= 60) { h += Math.floor(m / 60); m = m % 60; }
-      }
-      setAvailableStarts(starts);
+      const raw = booking.bookingDate as unknown as string | Date;
+      const originalDate = typeof raw === 'string' ? raw.slice(0, 10) : new Date(raw).toISOString().slice(0, 10);
+      const exclude =
+        courtId === booking.courtId && date === originalDate
+          ? { startTime: booking.startTime, endTime: booking.endTime }
+          : undefined;
+      setSlots(buildBookingTimeSlots(res.data as CourtAvailabilityData, date, toDateString(new Date()), exclude));
     })();
     return () => { cancelled = true; };
   }, [booking, courtId, date]);
 
-  // Recompute valid end times based on selected start
-  useEffect(() => {
-    if (!startTime || availableStarts.length === 0) {
-      setAvailableEnds([]);
-      return;
-    }
-    const startMin = toMinutes(startTime);
-    const slotDur = availableStarts.length >= 2
-      ? toMinutes(availableStarts[1]) - toMinutes(availableStarts[0])
-      : 30;
+  const availableStarts = useMemo(
+    () => slots.filter((s) => s.available).map((s) => s.startTime.slice(0, 5)),
+    [slots],
+  );
 
-    // Max end = next unavailable slot start, or facility close
-    let maxEnd = startMin + 240; // hard cap at 4h
-    for (const s of availableStarts) {
-      const m = toMinutes(s);
-      if (m > startMin) {
-        // gap means a booked slot in between → cap at the gap
-        if (m !== startMin + slotDur * Math.round((m - startMin) / slotDur)) {
-          maxEnd = Math.min(maxEnd, m);
-          break;
-        }
+  // Valid end times for the chosen start: every 15 minutes up to the next
+  // taken time or closing, capped at 4 hours.
+  const availableEnds = useMemo(() => {
+    if (!startTime || slots.length === 0) return [];
+    const startMin = toMinutes(startTime);
+    let maxEnd = Math.min(startMin + 240, toMinutes(slots[slots.length - 1].endTime));
+    for (const s of slots) {
+      const m = toMinutes(s.startTime);
+      if (m >= startMin && !s.available) {
+        maxEnd = Math.min(maxEnd, m);
+        break;
       }
     }
-    // Also, last selectable end is the slot AFTER the last available start
-    const lastStart = toMinutes(availableStarts[availableStarts.length - 1]);
-    maxEnd = Math.min(maxEnd, lastStart + slotDur);
-
     const ends: string[] = [];
-    for (let m = startMin + slotDur; m <= maxEnd; m += slotDur) {
+    for (let m = startMin + BOOKING_TIME_STEP_MINUTES; m <= maxEnd; m += BOOKING_TIME_STEP_MINUTES) {
       ends.push(fromMinutes(m));
     }
-    setAvailableEnds(ends);
+    return ends;
+  }, [startTime, slots]);
 
-    // If current end is no longer valid, snap to first valid end
-    if (ends.length > 0 && !ends.includes(endTime)) {
-      setEndTime(ends[0]);
+  // If the current end is no longer valid, snap to the first valid end.
+  useEffect(() => {
+    if (availableEnds.length > 0 && !availableEnds.includes(endTime)) {
+      setEndTime(availableEnds[0]);
     }
-  }, [startTime, availableStarts]);
+  }, [availableEnds]);
 
   if (!booking) return null;
 

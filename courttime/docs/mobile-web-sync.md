@@ -154,5 +154,6 @@ Everything else in the admin console (bookings and series, members, courts, faci
 - [ ] Padel: join, leave, and a full session refusing a join; organiser creates a session, starts a round and records a score on mobile
 - [ ] Split payment: pay / decline a share from the reservation sheet, organiser edits who's splitting
 - [ ] Staff close-out: admin closes out a post-play booking, a failed charge can be marked cash or waived
+- [ ] Court waitlist (`court_waitlist`): join from another member's reservation on both clients (the button shows the count), see the place in line under My Reservations → Waitlists, leave; cancel the reservation and the first person is booked and gets the push + email; an admin sees the line in the reservation sheet and the settings card (web: Court Management; app: Booking Rules)
 - [ ] Admin parity: each Admin tab entry opens, loads real data for the selected facility, and a write (e.g. toggling a booking rule) shows on the web after refresh
 - [ ] `npm run parity:check` passes and every listed web-only path still has a reason

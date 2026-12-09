@@ -27,6 +27,7 @@ import { getFacilityDetails, rulesAdmin, updateFacilityDetails, type FacilityRul
 import { Card } from '../../src/components/Card';
 import { Input } from '../../src/components/Input';
 import { Button } from '../../src/components/Button';
+import { WaitlistSettingsCard } from '../../src/components/WaitlistSettingsCard';
 import { createRouteErrorBoundary } from '../../src/components/RouteErrorBoundary';
 import { showAlert, showApiErrorAlert } from '../../src/utils/alert';
 import { Colors, Spacing, FontSize, BorderRadius, FontFamily, Palette } from '../../src/constants/theme';
@@ -552,6 +553,8 @@ export default function AdminBookingRulesScreen() {
                 </>
               ) : null}
             </Section>
+
+            {facilityId ? <WaitlistSettingsCard facilityId={facilityId} /> : null}
 
             {isEditing ? <View style={styles.bottomActions}>{actions}</View> : null}
           </>

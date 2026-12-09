@@ -1738,7 +1738,7 @@ router.patch('/bookings/:bookingId/status', async (req, res) => {
       }
     }
 
-    const result = await query(`
+    const updateSql = `
       UPDATE bookings
       SET
         status = $1,
@@ -1754,7 +1754,14 @@ router.patch('/bookings/:bookingId/status', async (req, res) => {
         end_time as "endTime",
         status,
         updated_at as "updatedAt"
-    `, [status, bookingId]);
+    `;
+    // A cancellation hands the slot to the court waitlist in the same transaction.
+    const result =
+      status === 'cancelled'
+        ? await (await import('../../src/services/waitlistService')).releaseBookingSlot(bookingId, (client) =>
+            client.query(updateSql, [status, bookingId])
+          )
+        : await query(updateSql, [status, bookingId]);
 
     if (result.rows.length === 0) {
       return res.status(404).json({
@@ -2258,8 +2265,19 @@ router.get('/email-templates/:facilityId', async (req, res) => {
     const customTemplates = result.rows;
     const customMap = new Map(customTemplates.map(t => [t.templateType, t]));
 
-    // Build complete list with defaults for any missing types
-    const templates = Object.entries(EMAIL_TEMPLATE_TYPES).map(([type, config]) => {
+    // Build complete list with defaults for any missing types. Templates for a
+    // club feature (e.g. the court waitlist) are listed only while it is on.
+    const flaggedTypes = Object.values(EMAIL_TEMPLATE_TYPES).filter((c) => c.featureFlag);
+    const enabledFlags = new Set<string>();
+    for (const config of flaggedTypes) {
+      if (config.featureFlag && !enabledFlags.has(config.featureFlag) &&
+          (await isFeatureEnabled(facilityId, config.featureFlag))) {
+        enabledFlags.add(config.featureFlag);
+      }
+    }
+    const templates = Object.entries(EMAIL_TEMPLATE_TYPES)
+      .filter(([, config]) => !config.featureFlag || enabledFlags.has(config.featureFlag))
+      .map(([type, config]) => {
       const custom = customMap.get(type);
       return {
         id: custom?.id || null,

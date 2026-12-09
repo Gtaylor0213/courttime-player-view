@@ -689,6 +689,19 @@ export async function updateUnsettledBooking(params: {
       }
     }
 
+    // The old court/time, so the court waitlist can be offered the slot this move gives up.
+    const before = await query(
+      `SELECT facility_id AS "facilityId", court_id AS "courtId",
+              TO_CHAR(booking_date, 'YYYY-MM-DD') AS "bookingDate",
+              TO_CHAR(start_time, 'HH24:MI:SS') AS "startTime",
+              TO_CHAR(end_time, 'HH24:MI:SS') AS "endTime"
+       FROM bookings WHERE id = $1`,
+      [params.bookingId]
+    );
+    const oldSlot = before.rows[0] as
+      | { facilityId: string; courtId: string; bookingDate: string; startTime: string; endTime: string }
+      | undefined;
+
     const updated = await transaction(async (client) => {
       await client.query(`SELECT id FROM courts WHERE id = $1 FOR UPDATE`, [params.courtId]);
 
@@ -806,6 +819,10 @@ export async function updateUnsettledBooking(params: {
 
     if (!updated) {
       return { success: false, error: 'Booking could not be updated' };
+    }
+    if (oldSlot) {
+      const { releaseSlotsAfterCommit } = await import('./waitlistService');
+      releaseSlotsAfterCommit([{ ...oldSlot, bookingId: params.bookingId }]);
     }
     return { success: true, booking: updated };
   } catch (err: any) {

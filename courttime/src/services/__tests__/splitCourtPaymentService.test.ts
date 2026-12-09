@@ -18,6 +18,9 @@ vi.mock('../../database/connection', () => ({
   query: (...args: unknown[]) => queryMock(...args),
   transaction: (...args: unknown[]) => transactionMock(...(args as [never])),
 }));
+vi.mock('../waitlistService', () => ({
+  releaseBookingsAfterCommit: vi.fn(),
+}));
 vi.mock('../bookingService', () => ({
   createBooking: (...args: unknown[]) => createBookingMock(...args),
 }));

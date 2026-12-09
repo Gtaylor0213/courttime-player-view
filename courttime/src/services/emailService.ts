@@ -301,6 +301,77 @@ export async function sendBookingCancellationEmail(
   );
 }
 
+/**
+ * Court Waitlist: the court opened up and was booked for the member.
+ * Uses the booking email preference, like a booking confirmation.
+ */
+export async function sendWaitlistPromotedEmail(params: {
+  email: string;
+  fullName: string;
+  facilityId: string;
+  facilityName: string;
+  courtName: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  amountLine: string;
+  userId?: string;
+  bookingId?: string;
+}): Promise<boolean> {
+  const gateCode = await getActiveGateCode(params.facilityId);
+  const calendarButtons = gateCode && params.bookingId ? await buildBookingCalendarButtons(params.bookingId) : '';
+  return sendTemplatedEmail(
+    params.email,
+    params.facilityId,
+    params.facilityName,
+    'waitlist_promoted',
+    {
+      playerName: params.fullName,
+      facilityName: params.facilityName,
+      courtName: params.courtName,
+      date: params.date,
+      startTime: params.startTime,
+      endTime: params.endTime,
+      amountLine: params.amountLine,
+    },
+    params.userId,
+    'booking',
+    gateCode ? (tpl) => `${insertGateCodeLine(tpl, gateCode)}${calendarButtons ? `\n${calendarButtons}` : ''}` : undefined
+  );
+}
+
+/** Court Waitlist: the court opened up but could not be booked for the member. */
+export async function sendWaitlistSkippedEmail(params: {
+  email: string;
+  fullName: string;
+  facilityId: string;
+  facilityName: string;
+  courtName: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  reason: string;
+  userId?: string;
+}): Promise<boolean> {
+  return sendTemplatedEmail(
+    params.email,
+    params.facilityId,
+    params.facilityName,
+    'waitlist_skipped',
+    {
+      playerName: params.fullName,
+      facilityName: params.facilityName,
+      courtName: params.courtName,
+      date: params.date,
+      startTime: params.startTime,
+      endTime: params.endTime,
+      reason: params.reason,
+    },
+    params.userId,
+    'booking'
+  );
+}
+
 // =====================================================
 // STRIKE EMAILS
 // =====================================================

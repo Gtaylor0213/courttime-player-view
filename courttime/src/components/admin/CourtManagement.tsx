@@ -56,6 +56,7 @@ import { useCourtAddPromo } from './useCourtAddPromo';
 import { CourtAddPromoSection } from './CourtAddPromoSection';
 import { CourtWaiverSection } from './CourtWaiverSection';
 import { ReservationTypesCard } from './ReservationTypesCard';
+import { WaitlistSettingsCard } from './WaitlistSettingsCard';
 import { FEATURE_FLAGS } from '../../../shared/constants/featureFlags';
 
 interface Court extends PaidCourtFormFields {
@@ -1419,6 +1420,12 @@ export function CourtManagement() {
           {currentFacilityId && (
             <div className="mt-6">
               <ReservationTypesCard facilityId={currentFacilityId} courts={courts} />
+            </div>
+          )}
+
+          {currentFacilityId && (
+            <div className="mt-6">
+              <WaitlistSettingsCard facilityId={currentFacilityId} />
             </div>
           )}
 

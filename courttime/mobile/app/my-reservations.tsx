@@ -22,6 +22,7 @@ import { EmptyState } from '../src/components/EmptyState';
 import { Input } from '../src/components/Input';
 import { MiniCalendar } from '../src/components/MiniCalendar';
 import { ReservationSheet } from '../src/components/ReservationSheet';
+import { MyWaitlistsSection } from '../src/components/MyWaitlistsSection';
 import { EditBookingModal } from '../src/components/EditBookingModal';
 import { createRouteErrorBoundary } from '../src/components/RouteErrorBoundary';
 import { formatTimeLabel } from '../../shared/utils/scheduleOverview';
@@ -52,6 +53,8 @@ const STATUS_COLORS: Record<string, string> = {
 export default function MyReservationsScreen() {
   const { user } = useAuth();
   const [tab, setTab] = useState<TabType>('upcoming');
+  /** Bumped on every reload so the Waitlists section refetches too. */
+  const [waitlistRefresh, setWaitlistRefresh] = useState(0);
   const [reservations, setReservations] = useState<BookingWithDetails[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -75,6 +78,7 @@ export default function MyReservationsScreen() {
     const res = await api.get(`/api/bookings/user/${user.id}?upcoming=${tab === 'upcoming' ? 'true' : 'false'}`);
     const list = res.success ? ((res.data as any)?.bookings ?? (res.data as any)?.data?.bookings) : null;
     setReservations(Array.isArray(list) ? list : []);
+    setWaitlistRefresh((n) => n + 1);
     setLoading(false);
   }, [user?.id, tab]);
 
@@ -140,6 +144,11 @@ export default function MyReservationsScreen() {
             </TouchableOpacity>
           ))}
         </View>
+
+        {/* Court waitlists across every club (hidden when the member has none), like web. */}
+        {tab === 'upcoming' ? (
+          <MyWaitlistsSection refreshKey={waitlistRefresh} />
+        ) : null}
 
         {/* Search + filters */}
         <View style={styles.searchRow}>

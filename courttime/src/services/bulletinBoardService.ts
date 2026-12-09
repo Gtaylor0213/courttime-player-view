@@ -480,11 +480,15 @@ async function cancelBulletinCourtBooking(postId: string): Promise<void> {
   const bookingId = row.rows[0]?.bookingId;
   if (!bookingId) return;
 
-  await query(
-    `UPDATE bookings
-     SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP
-     WHERE id = $1 AND status != 'cancelled'`,
-    [bookingId]
+  // The freed slot goes to the court waitlist (if the club uses one).
+  const { releaseBookingSlot } = await import('./waitlistService');
+  await releaseBookingSlot(bookingId, (client) =>
+    client.query(
+      `UPDATE bookings
+       SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP
+       WHERE id = $1 AND status != 'cancelled'`,
+      [bookingId]
+    )
   );
 }
 

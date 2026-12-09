@@ -2231,14 +2231,18 @@ export async function cancelBooking(
     // it's an unresolved hold. Skip late-cancel/strike evaluation entirely and instead
     // unwind it: cancel, refund anyone who already paid their share, notify everyone.
     if (booking.paymentMode === 'split') {
-      await query(
-        `UPDATE bookings SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP WHERE id = $1`,
-        [bookingId]
-      );
-      await query(
-        `UPDATE booking_payment_shares SET status = 'cancelled', updated_at = NOW() WHERE booking_id = $1 AND status = 'pending'`,
-        [bookingId]
-      );
+      // The freed slot goes to the court waitlist (if the club uses one) in the same transaction.
+      const { releaseBookingSlot } = await import('./waitlistService');
+      await releaseBookingSlot(bookingId, async (client) => {
+        await client.query(
+          `UPDATE bookings SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP WHERE id = $1`,
+          [bookingId]
+        );
+        await client.query(
+          `UPDATE booking_payment_shares SET status = 'cancelled', updated_at = NOW() WHERE booking_id = $1 AND status = 'pending'`,
+          [bookingId]
+        );
+      });
       const { refundSplitPaymentShares } = await import('./stripeConnectService');
       const { notifySplitBookingCancelled } = await import('./splitCourtPaymentService');
       const { failed } = await refundSplitPaymentShares(bookingId);
@@ -2281,14 +2285,25 @@ export async function cancelBooking(
       booking.settlementStatus === 'unsettled' || booking.settlementStatus === 'settling'
         ? 'cancelled_unpaid'
         : booking.settlementStatus;
-    await query(
-      `UPDATE bookings
-       SET status = 'cancelled',
-           settlement_status = COALESCE($2, settlement_status),
-           updated_at = CURRENT_TIMESTAMP
-       WHERE id = $1`,
-      [bookingId, nextSettlement ?? null]
+    // Cancel and hand the slot to the court waitlist (if the club uses one) in
+    // one transaction under the court lock, so nobody can book it in between.
+    const { releaseBookingSlot, isWaitlistBookingStrikeExempt } = await import('./waitlistService');
+    await releaseBookingSlot(bookingId, (client) =>
+      client.query(
+        `UPDATE bookings
+         SET status = 'cancelled',
+             settlement_status = COALESCE($2, settlement_status),
+             updated_at = CURRENT_TIMESTAMP
+         WHERE id = $1`,
+        [bookingId, nextSettlement ?? null]
+      )
     );
+
+    // A reservation the waitlist booked gets no automatic late-cancel strike
+    // within the grace period (see isWaitlistLateCancelExempt).
+    const strikeWillBeIssued =
+      cancellationEval.strikeWillBeIssued &&
+      !(await isWaitlistBookingStrikeExempt(bookingId, facilityTz).catch(() => false));
 
     // Record cancellation
     const cancellationId = await recordCancellation(
@@ -2303,7 +2318,7 @@ export async function cancelBooking(
 
     // Issue strike if late cancel
     let strikeId: string | undefined;
-    if (cancellationEval.strikeWillBeIssued) {
+    if (strikeWillBeIssued) {
       strikeId = await issueStrike(
         booking.userId,
         booking.facilityId,
@@ -2326,7 +2341,7 @@ export async function cancelBooking(
     return {
       success: true,
       isLateCancel: cancellationEval.isLateCancel,
-      strikeIssued: cancellationEval.strikeWillBeIssued,
+      strikeIssued: strikeWillBeIssued,
       message: cancellationEval.message
     };
   } catch (error) {

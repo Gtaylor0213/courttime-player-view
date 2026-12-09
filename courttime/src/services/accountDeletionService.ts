@@ -98,7 +98,8 @@ async function deleteFrom(
  * remains.
  */
 export async function deleteUserAccount(userId: string): Promise<AccountDeletionSummary> {
-  return transaction(async (client) => {
+  let releasedBookingIds: string[] = [];
+  const summary = await transaction(async (client) => {
     const existing = await client.query(
       `SELECT id, deleted_at FROM users WHERE id = $1 FOR UPDATE`,
       [userId]
@@ -123,7 +124,17 @@ export async function deleteUserAccount(userId: string): Promise<AccountDeletion
         WHERE user_id = $1
           AND status <> 'cancelled'
           AND (booking_date > CURRENT_DATE
-               OR (booking_date = CURRENT_DATE AND end_time > CURRENT_TIME))`,
+               OR (booking_date = CURRENT_DATE AND end_time > CURRENT_TIME))
+        RETURNING id`,
+      [userId]
+    );
+    releasedBookingIds = (cancelledBookings.rows ?? []).map((r: { id: string }) => r.id);
+
+    // ── Court waitlists: the member leaves every line they are in ──
+    await client.query(
+      `UPDATE reservation_waitlist
+          SET status = 'left', skip_reason = 'Account deleted', resolved_at = NOW(), updated_at = NOW()
+        WHERE user_id = $1 AND status = 'waiting'`,
       [userId]
     );
 
@@ -198,4 +209,11 @@ export async function deleteUserAccount(userId: string): Promise<AccountDeletion
       deletedAt: String(deleted.rows[0].deletedAt),
     };
   });
+
+  // The freed slots go to the court waitlist (if the club uses one).
+  if (releasedBookingIds.length > 0) {
+    const { releaseBookingsAfterCommit } = await import('./waitlistService');
+    releaseBookingsAfterCommit(releasedBookingIds);
+  }
+  return summary;
 }

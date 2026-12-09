@@ -13,6 +13,12 @@ vi.mock('../../database/connection', () => ({
     cb({ query: (...args: unknown[]) => clientQueryMock(...args) }),
 }));
 
+const releaseSlotsAfterCommitMock = vi.fn();
+const releaseBookingsAfterCommitMock = vi.fn();
+vi.mock('../waitlistService', () => ({
+  releaseSlotsAfterCommit: (...args: unknown[]) => releaseSlotsAfterCommitMock(...args),
+  releaseBookingsAfterCommit: (...args: unknown[]) => releaseBookingsAfterCommitMock(...args),
+}));
 vi.mock('../bookingService', () => ({
   validateBooking: (...args: unknown[]) => validateBookingMock(...args),
 }));

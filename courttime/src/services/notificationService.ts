@@ -95,6 +95,8 @@ function defaultActionUrlForType(dbType: string): string | undefined {
     case 'booking_reminder':
     case 'court_change':
     case 'booking_open_spot_claimed':
+    case 'waitlist_promoted':
+    case 'waitlist_skipped':
       return '/my-reservations';
     case 'padel_session_full':
     case 'padel_round_ready':
@@ -341,6 +343,7 @@ export const notificationService = {
       'booking_confirmed': 'reservation_confirmed',
       'booking_cancelled': 'reservation_cancelled',
       'booking_reminder': 'reservation_reminder',
+      'waitlist_promoted': 'reservation_confirmed',
       'court_change': 'court_change',
       'message': 'facility_announcement',
       'payment': 'payment_received',
@@ -446,6 +449,34 @@ export const notificationService = {
         pushData: buildBookingPushData(pushContext, { includeCourtId: true }),
       }
     );
+  },
+
+  /** Court Waitlist: the court opened up and was booked for the member. */
+  async notifyWaitlistPromoted(
+    userId: string,
+    title: string,
+    message: string,
+    pushContext: BookingPushContext
+  ): Promise<string> {
+    return this.createNotification(userId, title, message, 'waitlist_promoted', {
+      actionUrl: buildBookingActionUrl(pushContext),
+      priority: 'high',
+      pushData: buildBookingPushData(pushContext, { includeCourtId: true }),
+    });
+  },
+
+  /** Court Waitlist: the court opened up but the member could not be booked (or the entry ended). */
+  async notifyWaitlistUpdate(
+    userId: string,
+    title: string,
+    message: string,
+    facilityId: string
+  ): Promise<string> {
+    return this.createNotification(userId, title, message, 'waitlist_skipped', {
+      actionUrl: buildBookingActionUrl({ bookingId: '', facilityId, bookingDate: '' }),
+      priority: 'medium',
+      pushData: { facilityId },
+    });
   },
 
   async notifyBookingCancelled(

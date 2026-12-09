@@ -178,6 +178,9 @@ export async function declineSplitPayment(bookingId: string, userId: string, rea
     );
   });
 
+  const { releaseBookingsAfterCommit } = await import('./waitlistService');
+  releaseBookingsAfterCommit([bookingId]);
+
   const { refunded } = await refundSplitPaymentShares(bookingId);
   await notifySplitBookingCancelled(bookingId, 'declined', refunded > 0, userId);
 }
@@ -389,6 +392,10 @@ export async function expireSplitCourtReservations(): Promise<number> {
     }
     return rows.rows;
   });
+  if (expired.length > 0) {
+    const { releaseBookingsAfterCommit } = await import('./waitlistService');
+    releaseBookingsAfterCommit(expired.map((row) => row.id));
+  }
   for (const row of expired) {
     const { refunded, failed } = await refundSplitPaymentShares(row.id);
     if (failed > 0) console.error(`[split-payment-expiry] ${failed} refund(s) failed for booking ${row.id}`);

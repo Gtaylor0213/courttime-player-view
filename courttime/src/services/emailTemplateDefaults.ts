@@ -25,6 +25,8 @@ export interface TemplateTypeConfig {
    * expecting the admin to hand-write markup.
    */
   bodyFormat?: 'html' | 'plainText';
+  /** Only listed in the admin email editor while this club feature flag is on. */
+  featureFlag?: string;
 }
 
 export const EMAIL_TEMPLATE_TYPES: Record<string, TemplateTypeConfig> = {
@@ -180,6 +182,59 @@ If you didn't expect this email, you can safely ignore it.`,
 </div>
 <p style="color: #991b1b; font-size: 14px;">{{lockoutEndDate}}</p>
 <p style="color: #666; font-size: 14px;">If you believe this is an error, please contact the facility administrator.</p>`,
+  },
+
+  waitlist_promoted: {
+    label: 'Off the Waitlist',
+    description: 'Sent when a court frees up and the waitlist books it for the member',
+    featureFlag: 'court_waitlist',
+    availableVariables: [
+      { key: '{{playerName}}', description: 'Player full name', sampleValue: 'John Doe' },
+      { key: '{{facilityName}}', description: 'Facility name', sampleValue: 'Sunrise Valley HOA' },
+      { key: '{{courtName}}', description: 'Court name', sampleValue: 'Court 1' },
+      { key: '{{date}}', description: 'Booking date', sampleValue: 'February 15, 2026' },
+      { key: '{{startTime}}', description: 'Start time', sampleValue: '10:00 AM' },
+      { key: '{{endTime}}', description: 'End time', sampleValue: '11:00 AM' },
+      { key: '{{amountLine}}', description: 'What was charged, if anything', sampleValue: 'Your saved card was charged $20.00.' },
+    ],
+    defaultSubject: "You're off the waitlist - {{facilityName}}",
+    defaultBody: `<h2 style="color: #16a34a;">Good news — you're off the waitlist</h2>
+<p>Hi {{playerName}},</p>
+<p>A court you were waiting for at <strong>{{facilityName}}</strong> opened up, so we booked it for you. You don't need to do anything.</p>
+<div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 16px; margin: 20px 0;">
+  <p style="margin: 0 0 8px; font-weight: bold; color: #166534;">Booking Details</p>
+  <p style="margin: 4px 0; color: #374151;"><strong>Court:</strong> {{courtName}}</p>
+  <p style="margin: 4px 0; color: #374151;"><strong>Date:</strong> {{date}}</p>
+  <p style="margin: 4px 0; color: #374151;"><strong>Time:</strong> {{startTime}} - {{endTime}}</p>
+</div>
+<p style="color: #374151; font-size: 14px;">{{amountLine}}</p>
+<p style="color: #666; font-size: 14px;">Can't make it? Cancel from My Reservations so the next person in line gets the court.</p>`,
+  },
+
+  waitlist_skipped: {
+    label: 'Waitlist Spot Passed Over',
+    description: "Sent when a court frees up but the member on the waitlist can't be booked (rule, card or payment problem)",
+    featureFlag: 'court_waitlist',
+    availableVariables: [
+      { key: '{{playerName}}', description: 'Player full name', sampleValue: 'John Doe' },
+      { key: '{{facilityName}}', description: 'Facility name', sampleValue: 'Sunrise Valley HOA' },
+      { key: '{{courtName}}', description: 'Court name', sampleValue: 'Court 1' },
+      { key: '{{date}}', description: 'Booking date', sampleValue: 'February 15, 2026' },
+      { key: '{{startTime}}', description: 'Start time', sampleValue: '10:00 AM' },
+      { key: '{{endTime}}', description: 'End time', sampleValue: '11:00 AM' },
+      { key: '{{reason}}', description: 'Why it could not be booked', sampleValue: 'You already have 2 reservations this week.' },
+    ],
+    defaultSubject: 'Waitlist update - {{facilityName}}',
+    defaultBody: `<h2 style="color: #d97706;">We couldn't book your waitlist spot</h2>
+<p>Hi {{playerName}},</p>
+<p>A court you were waiting for at <strong>{{facilityName}}</strong> opened up, but we couldn't book it for you.</p>
+<div style="background-color: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 16px; margin: 20px 0;">
+  <p style="margin: 4px 0; color: #374151;"><strong>Court:</strong> {{courtName}}</p>
+  <p style="margin: 4px 0; color: #374151;"><strong>Date:</strong> {{date}}</p>
+  <p style="margin: 4px 0; color: #374151;"><strong>Time:</strong> {{startTime}} - {{endTime}}</p>
+  <p style="margin: 4px 0; color: #374151;"><strong>Reason:</strong> {{reason}}</p>
+</div>
+<p style="color: #666; font-size: 14px;">You've been taken off this waitlist and the court went to the next person in line. You can still book any open court from the Court Calendar.</p>`,
   },
 };
 

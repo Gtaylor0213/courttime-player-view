@@ -164,6 +164,8 @@ export function preferenceKeyForType(type: string): keyof NotificationPreference
     case 'court_change':
     case 'reservation_confirmed':
     case 'reservation_cancelled':
+    case 'waitlist_promoted':
+    case 'waitlist_skipped':
       return 'pushBookingUpdates';
     case 'booking_reminder':
     case 'reservation_reminder':

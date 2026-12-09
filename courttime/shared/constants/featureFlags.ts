@@ -28,6 +28,7 @@ export const FEATURE_FLAGS = {
   EDIT_PAST_RESERVATIONS: 'edit_past_reservations',
   APP_DOWNLOAD_PROMPT: 'app_download_prompt',
   GLEN_ABBEY_PICKLEBALL_GATE_CODE: 'glen_abbey_pickleball_gate_code',
+  COURT_WAITLIST: 'court_waitlist',
 } as const;
 
 export type FeatureFlagKey = typeof FEATURE_FLAGS[keyof typeof FEATURE_FLAGS];
@@ -71,4 +72,5 @@ export const FEATURE_FLAG_LABELS: Record<string, string> = {
   edit_past_reservations: 'Edit/Delete Past Reservations (let players and admins modify or cancel a reservation after it has ended)',
   app_download_prompt: 'App Download Prompt (pop-up on the website asking members to get the iPhone / Android app)',
   glen_abbey_pickleball_gate_code: 'Glen Abbey Pickleball Gate Code (admin-editable gate code shown under the court in booking confirmation emails)',
+  court_waitlist: 'Court Waitlist (members join a waitlist for a taken court; the first eligible person is auto-booked when it frees up). Club admins can also turn this on under Court Management.',
 };

@@ -17,6 +17,7 @@ import { isSingleDateRule } from '../../shared/utils/recurrence';
 import { canShareReservation } from '../../shared/utils/reservationShare';
 import { ShareReservationButton } from './ShareReservationButton';
 import { SplitPaymentPicker } from './SplitPaymentPicker';
+import { ReservationWaitlistPanel } from './ReservationWaitlistPanel';
 import { toast } from 'sonner';
 import {
   bookingWithDetailsToCalendarDetails,
@@ -1427,6 +1428,15 @@ export function ReservationManagementModal({
                 </div>
               )}
             </div>
+          )}
+
+          {!isEditing && enabledFeatures.includes(FEATURE_FLAGS.COURT_WAITLIST) && (
+            <ReservationWaitlistPanel
+              reservation={reservation}
+              isOwnReservation={isOwnReservation && !reservation.walkInName}
+              isFacilityAdmin={isFacilityAdmin}
+              isPast={new Date(`${reservation.bookingDate}T${reservation.startTime}`) <= new Date()}
+            />
           )}
 
           <DialogFooter className="gap-2 sm:gap-3 flex-wrap">

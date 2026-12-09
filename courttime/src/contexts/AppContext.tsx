@@ -41,6 +41,8 @@ interface AppContextType {
   setSelectedFacilityId: (id: string) => void;
   enabledFeatures: string[];
   featuresLoaded: boolean;
+  /** Re-read the selected club's feature flags (after an admin turns one on or off). */
+  refreshEnabledFeatures: () => void;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -108,6 +110,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [location.search, user, setSelectedFacilityId]);
 
+  const [featuresVersion, setFeaturesVersion] = useState(0);
+  const refreshEnabledFeatures = useCallback(() => setFeaturesVersion((v) => v + 1), []);
+
   useEffect(() => {
     if (!selectedFacilityId) { setEnabledFeatures([]); setFeaturesLoaded(true); return; }
     fetch(`/api/facilities/${selectedFacilityId}/feature-flags`)
@@ -115,7 +120,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       .then(res => { if (res.success) setEnabledFeatures(res.data); })
       .catch(() => setEnabledFeatures([]))
       .finally(() => setFeaturesLoaded(true));
-  }, [selectedFacilityId]);
+  }, [selectedFacilityId, featuresVersion]);
 
   const toggleSidebar = () => setSidebarCollapsed(prev => !prev);
 
@@ -129,6 +134,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setSelectedFacilityId,
       enabledFeatures,
       featuresLoaded,
+      refreshEnabledFeatures,
     }}>
       {children}
     </AppContext.Provider>

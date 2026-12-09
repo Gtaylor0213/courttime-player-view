@@ -6,6 +6,12 @@ const clientQueryMock = vi.fn();
  * The service runs everything through one transaction, so the mock hands the
  * callback a client whose query() we can inspect and script.
  */
+const releaseSlotsAfterCommitMock = vi.fn();
+const releaseBookingsAfterCommitMock = vi.fn();
+vi.mock('../waitlistService', () => ({
+  releaseSlotsAfterCommit: (...args: unknown[]) => releaseSlotsAfterCommitMock(...args),
+  releaseBookingsAfterCommit: (...args: unknown[]) => releaseBookingsAfterCommitMock(...args),
+}));
 vi.mock('../../database/connection', () => ({
   transaction: async (callback: (client: unknown) => Promise<unknown>) =>
     callback({ query: (...args: unknown[]) => clientQueryMock(...args) }),

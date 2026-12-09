@@ -16,6 +16,12 @@ vi.mock('../stripeConnectService', () => ({
   refundBulletinSignupPaymentsForPost: (...args: unknown[]) => refundMock(...args),
 }));
 
+// The court waitlist hand-off runs the cancel UPDATE through this; keep it on the same query mock.
+vi.mock('../waitlistService', () => ({
+  releaseBookingSlot: (_bookingId: string, mutate: (client: { query: typeof queryMock }) => unknown) =>
+    mutate({ query: queryMock }),
+}));
+
 import { processBulletinMinParticipantCancellations } from '../bulletinBoardService';
 
 describe('processBulletinMinParticipantCancellations', () => {

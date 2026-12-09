@@ -18,6 +18,9 @@ const BOOKING_PUSH_TYPES = new Set([
   'split_payment_requested',
   'split_payment_cancelled',
   'booking_open_spot_claimed',
+  // Court waitlist: booked for the member, or passed over.
+  'waitlist_promoted',
+  'waitlist_skipped',
 ]);
 
 const PROFILE_PUSH_TYPES = new Set([

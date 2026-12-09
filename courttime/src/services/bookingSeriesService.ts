@@ -441,7 +441,7 @@ export async function updateBookingSeries(
     }
   }
 
-  let cancelledForNotice: Array<{ id: string; userId: string; courtId: string; bookingDate: string; startTime: string }> = [];
+  let cancelledForNotice: Array<{ id: string; userId: string; courtId: string; bookingDate: string; startTime: string; endTime?: string }> = [];
 
   try {
     const result = await transaction(async (client) => {
@@ -470,7 +470,7 @@ export async function updateBookingSeries(
            WHERE id = ANY($1::uuid[])
            RETURNING id, user_id as "userId", court_id as "courtId",
                      TO_CHAR(booking_date, 'YYYY-MM-DD') as "bookingDate",
-                     start_time as "startTime"`,
+                     start_time as "startTime", end_time as "endTime"`,
           [ids]
         );
         cancelledForNotice = cancelled.rows;
@@ -685,6 +685,28 @@ export async function updateBookingSeries(
 
     await notifyCancelledInstances(cancelledForNotice, series.facilityId);
 
+    // Slots this edit gave up (cancelled dates, and the old time of moved
+    // dates) go to the court waitlist.
+    const { releaseSlotsAfterCommit } = await import('./waitlistService');
+    releaseSlotsAfterCommit([
+      ...cancelledForNotice.map((r) => ({
+        facilityId: series.facilityId,
+        courtId: r.courtId,
+        bookingDate: r.bookingDate,
+        startTime: r.startTime,
+        endTime: r.endTime as string,
+        bookingId: r.id,
+      })),
+      ...plan.reshape.map((a) => ({
+        facilityId: series.facilityId,
+        courtId: a.booking.courtId,
+        bookingDate: a.booking.bookingDate,
+        startTime: a.booking.startTime,
+        endTime: a.booking.endTime,
+        bookingId: a.booking.id,
+      })),
+    ]);
+
     return {
       success: true,
       seriesId: series.id,
@@ -760,7 +782,7 @@ export async function cancelBookingSeries(
          WHERE id = ANY($1::uuid[]) AND status != 'cancelled'
          RETURNING id, user_id as "userId", court_id as "courtId",
                    TO_CHAR(booking_date, 'YYYY-MM-DD') as "bookingDate",
-                   start_time as "startTime"`,
+                   start_time as "startTime", end_time as "endTime"`,
         [targets.map((t) => t.id)]
       );
 
@@ -780,6 +802,18 @@ export async function cancelBookingSeries(
     });
 
     await notifyCancelledInstances(cancelled, series.facilityId, input.reason);
+
+    const { releaseSlotsAfterCommit } = await import('./waitlistService');
+    releaseSlotsAfterCommit(
+      cancelled.map((r: any) => ({
+        facilityId: series.facilityId,
+        courtId: r.courtId,
+        bookingDate: r.bookingDate,
+        startTime: r.startTime,
+        endTime: r.endTime,
+        bookingId: r.id,
+      }))
+    );
 
     return { success: true, seriesId: series.id, cancelled: cancelled.length };
   } catch (error) {

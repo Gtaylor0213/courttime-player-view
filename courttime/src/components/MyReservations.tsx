@@ -5,6 +5,7 @@ import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import { ReservationManagementModal } from './ReservationManagementModal';
+import { MyWaitlistsSection } from './MyWaitlistsSection';
 import { useAuth } from '../contexts/AuthContext';
 import { bookingApi } from '../api/client';
 import { toast } from 'sonner';
@@ -205,6 +206,8 @@ export function MyReservations() {
             </button>
           ))}
         </div>
+
+        {activeTab === 'upcoming' && <MyWaitlistsSection refreshKey={reservations.length} />}
 
         {/* Search + Filter Row */}
         <div className="flex gap-2 flex-wrap">

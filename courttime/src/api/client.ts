@@ -830,6 +830,61 @@ export const openSpotApi = {
   },
 };
 
+// Court Waitlist API
+export type {
+  WaitlistSettingsDto,
+  MyWaitlistEntryDto,
+  BookingWaitlistDto,
+  WaitlistActivityDto,
+} from '../../shared/api/waitlist';
+import type {
+  WaitlistSettingsDto,
+  MyWaitlistEntryDto,
+  BookingWaitlistDto,
+  WaitlistActivityDto,
+} from '../../shared/api/waitlist';
+
+/** Waitlist routes reply `{ success, data }`; hand callers the inner payload. */
+async function waitlistRequest<T>(
+  endpoint: string,
+  options?: RequestInit
+): Promise<{ success: boolean; data?: T; error?: string }> {
+  const res = await apiRequest(endpoint, options);
+  if (!res.success) return { success: false, error: res.error };
+  return { success: true, data: unwrapApiPayload<T>(res.data) };
+}
+
+export const waitlistApi = {
+  getSettings: (facilityId: string) =>
+    waitlistRequest<{ settings: WaitlistSettingsDto }>(`/api/waitlist/settings/${facilityId}`),
+  updateSettings: (facilityId: string, settings: Partial<WaitlistSettingsDto>) =>
+    waitlistRequest<{ settings: WaitlistSettingsDto }>(`/api/waitlist/settings/${facilityId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(settings),
+    }),
+  join: (input: {
+    facilityId: string;
+    courtId: string;
+    bookingDate: string;
+    startTime: string;
+    endTime: string;
+    bookingType?: string | null;
+  }) =>
+    waitlistRequest<{ entry: MyWaitlistEntryDto }>(`/api/waitlist`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+  leave: (entryId: string) => waitlistRequest(`/api/waitlist/${entryId}`, { method: 'DELETE' }),
+  mine: (facilityId?: string) =>
+    waitlistRequest<{ entries: MyWaitlistEntryDto[] }>(
+      `/api/waitlist/mine${facilityId ? `?facilityId=${encodeURIComponent(facilityId)}` : ''}`
+    ),
+  forBooking: (bookingId: string) => waitlistRequest<BookingWaitlistDto>(`/api/waitlist/booking/${bookingId}`),
+  adminRemove: (entryId: string) => waitlistRequest(`/api/waitlist/admin/${entryId}`, { method: 'DELETE' }),
+  activity: (facilityId: string) =>
+    waitlistRequest<{ activity: WaitlistActivityDto[] }>(`/api/waitlist/admin/activity/${facilityId}`),
+};
+
 // Booking API
 export const bookingApi = {
   getByFacility: async (facilityId: string, date: string) => {

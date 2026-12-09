@@ -45,6 +45,7 @@ import { addBookingToCalendarWithFeedback, bookingWithDetailsToCalendarDetails }
 import { Button } from './Button';
 import { Input } from './Input';
 import { SplitPaymentPicker, type SplitPaymentMember } from './SplitPaymentPicker';
+import { ReservationWaitlistBox } from './ReservationWaitlistBox';
 import { Colors, Spacing, FontSize, BorderRadius, FontFamily } from '../constants/theme';
 import type { BookingWithDetails } from '../types/database';
 
@@ -121,6 +122,7 @@ export function ReservationSheet({ booking, visible, onClose, onChanged, onEdit 
   const typeList = useReservationTypeDisplayList();
   const { isFeatureEnabled } = useFeatureFlags();
   const postPlayEnabled = isFeatureEnabled(FEATURE_FLAGS.POST_PLAY_SETTLEMENT);
+  const waitlistEnabled = isFeatureEnabled(FEATURE_FLAGS.COURT_WAITLIST);
 
   const [detail, setDetail] = useState<ReservationDetail | null>(null);
   // Glen Abbey Pickleball Gate Code flag: only returned for the member's own booking.
@@ -225,6 +227,7 @@ export function ReservationSheet({ booking, visible, onClose, onChanged, onEdit 
         ...base,
         userId: full.userId || base.userId,
         facilityId: full.facilityId || base.facilityId,
+        courtId: full.courtId || base.courtId,
         bookingDate: full.bookingDate ? String(full.bookingDate).slice(0, 10) : base.bookingDate,
         startTime: full.startTime || base.startTime,
         endTime: full.endTime || base.endTime,
@@ -523,6 +526,11 @@ export function ReservationSheet({ booking, visible, onClose, onChanged, onEdit 
   const paidCount = split?.shares.filter((s) => s.status === 'paid').length ?? 0;
   const isSplitOrganizer = !!split && split.ownerId === user?.id;
   const splitStillOpen = split?.status === 'pending';
+  // Same test as web: once the reservation has started nobody can join its waitlist.
+  const hasStarted =
+    new Date(`${String(d.bookingDate).slice(0, 10)}T${String(d.startTime).slice(0, 5)}:00`).getTime() <= Date.now();
+  // Grid placeholders (no real booking id) have no waitlist to show.
+  const showWaitlist = waitlistEnabled && !!d.id && !d.id.includes('_') && !!d.courtId;
 
   return (
     <Modal
@@ -772,6 +780,25 @@ export function ReservationSheet({ booking, visible, onClose, onChanged, onEdit 
                   </View>
                 ) : null}
               </View>
+            ) : null}
+
+            {showWaitlist ? (
+              <ReservationWaitlistBox
+                key={d.id}
+                reservation={{
+                  id: d.id,
+                  facilityId: d.facilityId,
+                  courtId: d.courtId,
+                  bookingDate: String(d.bookingDate).slice(0, 10),
+                  startTime: d.startTime,
+                  endTime: d.endTime,
+                  bookingType: d.bookingType ?? null,
+                  status: d.status,
+                }}
+                isOwnReservation={isOwner}
+                isFacilityAdmin={isFacilityAdmin}
+                isPast={hasStarted}
+              />
             ) : null}
 
             {/* Actions */}

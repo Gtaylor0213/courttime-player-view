@@ -14,6 +14,7 @@ import { processBulletinMinParticipantCancellations } from '../src/services/bull
 import { expireSplitCourtReservations } from '../src/services/splitCourtPaymentService';
 import { sweepPadelDropIns } from '../src/services/padelSocialService';
 import { sendDueBookingReminders } from '../src/services/bookingReminderService';
+import { runWaitlistSweep } from '../src/services/waitlistService';
 import { GET_APP_PATH, detectDevicePlatform, storeUrlFor } from '../shared/utils/appDownload';
 
 /** Load `.env`, then fill gaps from `.env.development`, then override with `.env.local`. */
@@ -68,6 +69,7 @@ import annualFeesRoutes from './routes/annualFees';
 import reportingRoutes from './routes/reporting';
 import pickleRoutes from './routes/pickle';
 import moderationRoutes from './routes/moderation';
+import waitlistRoutes from './routes/waitlist';
 import { requireAuth, requireNotPaymentLocked } from './middleware/auth';
 
 const app = express();
@@ -235,6 +237,8 @@ app.use('/api/user-preferences', requireAuth, userPreferencesRoutes);
 app.use('/api/facility-locations', requireAuth, facilityLocationsRoutes);
 // Blocking and reporting stay available to payment-locked members.
 app.use('/api/moderation', requireAuth, moderationRoutes);
+// Court waitlist: locked members can still see and leave theirs; joining checks the lock itself.
+app.use('/api/waitlist', requireAuth, waitlistRoutes);
 
 // Player-action routes — blocked when account has a payment lockout
 app.use('/api/hitting-partner', requireAuth, requireNotPaymentLocked, hittingPartnerRoutes);
@@ -406,6 +410,15 @@ async function startServer() {
         })
         .catch((error) => console.error('Booking reminder sweep failed:', error));
     }, 60 * 1000);
+    // Court waitlist: expire once the start time passes, finish interrupted card charges,
+    // and promote any freed slot a release path didn't report.
+    const waitlistSweepInterval = setInterval(() => {
+      runWaitlistSweep()
+        .then((r) => {
+          if (r.expired || r.promotedSlots) console.log(`⏳ Waitlist sweep: expired ${r.expired}, freed slots ${r.promotedSlots}`);
+        })
+        .catch((error) => console.error('Waitlist sweep failed:', error));
+    }, 60 * 1000);
 
     // Handle server errors
     server.on('error', (error: any) => {
@@ -433,6 +446,7 @@ async function startServer() {
         clearInterval(splitPaymentExpiryInterval);
         clearInterval(padelDropInSweepInterval);
         clearInterval(bookingReminderInterval);
+        clearInterval(waitlistSweepInterval);
 
         try {
           await closePool();

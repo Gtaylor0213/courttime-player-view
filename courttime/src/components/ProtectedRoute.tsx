@@ -5,6 +5,8 @@ import { useAppContext } from '../contexts/AppContext';
 import { membersApi, strikesApi } from '../api/client';
 import { TermsAcceptanceGate } from './TermsAcceptanceGate';
 import { GeneralRulesAcceptanceGate } from './GeneralRulesAcceptanceGate';
+import { AddressRequiredDialog } from './AddressRequiredDialog';
+import { needsAddressPrompt } from '../../shared/utils/userAddress';
 import { PaymentLockoutScreen } from './PaymentLockoutScreen';
 import { StrikeLockoutScreen } from './StrikeLockoutScreen';
 import { facilityIdsFromAuthUser } from '../utils/memberFacilities';
@@ -201,5 +203,10 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
     return <GeneralRulesAcceptanceGate />;
   }
 
-  return <>{children}</>;
+  return (
+    <>
+      {children}
+      {needsAddressPrompt(user) && <AddressRequiredDialog />}
+    </>
+  );
 }

@@ -571,6 +571,10 @@ export const playerProfileApi = {
     bio?: string;
     profileImageUrl?: string;
     yearsPlaying?: number;
+    streetAddress?: string;
+    city?: string;
+    state?: string;
+    zipCode?: string;
   }) => {
     return apiRequest(`/api/player-profile/${userId}`, {
       method: 'PATCH',

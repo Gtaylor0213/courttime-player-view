@@ -68,12 +68,19 @@ async function upsertUser(
 ): Promise<string> {
   const hash = await bcrypt.hash(password, SALT_ROUNDS);
   const result = await query(
-    `INSERT INTO users (email, password_hash, full_name, first_name, last_name, user_type)
-     VALUES ($1, $2, $3, $4, $5, $6)
+    // Players with no address get a mandatory "Add your address" prompt, so
+    // give every seeded account one (kept if it already has its own).
+    `INSERT INTO users (email, password_hash, full_name, first_name, last_name, user_type,
+                       street_address, city, state, zip_code)
+     VALUES ($1, $2, $3, $4, $5, $6, '4239 Allenhurst Dr', 'Norcross', 'GA', '30092')
      ON CONFLICT (email) DO UPDATE
        SET password_hash = EXCLUDED.password_hash,
            full_name = EXCLUDED.full_name,
            user_type = EXCLUDED.user_type,
+           street_address = COALESCE(NULLIF(TRIM(users.street_address), ''), EXCLUDED.street_address),
+           city = COALESCE(NULLIF(TRIM(users.city), ''), EXCLUDED.city),
+           state = COALESCE(NULLIF(TRIM(users.state), ''), EXCLUDED.state),
+           zip_code = COALESCE(NULLIF(TRIM(users.zip_code), ''), EXCLUDED.zip_code),
            deleted_at = NULL
      RETURNING id`,
     [

@@ -62,6 +62,10 @@ interface RegisterData {
   firstName: string;
   lastName: string;
   phone?: string;
+  streetAddress?: string;
+  city?: string;
+  state?: string;
+  zipCode?: string;
   /** From a club's setup-invite link; the server joins the inviting facility. */
   setupToken?: string;
 }

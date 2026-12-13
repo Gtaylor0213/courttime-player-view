@@ -19,6 +19,8 @@ import { useAuth } from '../../src/contexts/AuthContext';
 import { Colors, Spacing, FontSize, BorderRadius, FontFamily, Shadows } from '../../src/constants/theme';
 import { createRouteErrorBoundary } from '../../src/components/RouteErrorBoundary';
 import { openLegalLink, PLATFORM_BILLING_IN_APP } from '../../src/utils/legalLinks';
+import { AddressFields, EMPTY_ADDRESS, type AddressValues } from '../../src/components/AddressFields';
+import { normalizeUserAddress, validateUserAddress, type UserAddressField } from '../../../shared/utils/userAddress';
 
 export const ErrorBoundary = createRouteErrorBoundary('Register');
 
@@ -28,6 +30,8 @@ export default function RegisterScreen() {
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
+  const [address, setAddress] = useState<AddressValues>(EMPTY_ADDRESS);
+  const [addressErrors, setAddressErrors] = useState<Partial<Record<UserAddressField, string>>>({});
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
@@ -36,6 +40,14 @@ export default function RegisterScreen() {
   async function handleRegister() {
     if (!firstName.trim() || !lastName.trim() || !email.trim() || !password.trim()) {
       setError('Please fill in all required fields.');
+      return;
+    }
+
+    // Web sign-up has always required an address; the app now does too.
+    const nextAddressErrors = validateUserAddress(address);
+    setAddressErrors(nextAddressErrors);
+    if (Object.keys(nextAddressErrors).length > 0) {
+      setError('Please enter your full home address.');
       return;
     }
 
@@ -58,6 +70,7 @@ export default function RegisterScreen() {
       email: email.trim(),
       password,
       phone: phone.trim() || undefined,
+      ...normalizeUserAddress(address),
     });
 
     if (!result.success) {
@@ -136,6 +149,17 @@ export default function RegisterScreen() {
               placeholderTextColor={Colors.textMuted}
               keyboardType="phone-pad"
               autoComplete="tel"
+            />
+
+            <AddressFields
+              value={address}
+              onChange={(next) => {
+                setAddress(next);
+                if (Object.keys(addressErrors).length > 0) setAddressErrors({});
+              }}
+              errors={addressErrors}
+              labelStyle={styles.label}
+              inputStyle={styles.input}
             />
 
             <Text style={styles.label}>Password *</Text>

@@ -26,6 +26,8 @@ import { api } from '../../src/api/client';
 import { useAuth } from '../../src/contexts/AuthContext';
 import { Colors, Spacing, FontSize, BorderRadius, FontFamily } from '../../src/constants/theme';
 import { createRouteErrorBoundary } from '../../src/components/RouteErrorBoundary';
+import { AddressFields, EMPTY_ADDRESS, type AddressValues } from '../../src/components/AddressFields';
+import { normalizeUserAddress, validateUserAddress, type UserAddressField } from '../../../shared/utils/userAddress';
 
 export const ErrorBoundary = createRouteErrorBoundary('Setup Invite');
 
@@ -49,6 +51,8 @@ export default function SetupInviteScreen() {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [phone, setPhone] = useState('');
+  const [address, setAddress] = useState<AddressValues>(EMPTY_ADDRESS);
+  const [addressErrors, setAddressErrors] = useState<Partial<Record<UserAddressField, string>>>({});
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
@@ -75,6 +79,9 @@ export default function SetupInviteScreen() {
           address: data.address ?? null,
         });
         if (data.lastName) setLastName(data.lastName);
+        // Same as web: the club's whitelist address starts the street field.
+        const streetFromInvite = data.address ? data.address.split(',')[0]?.trim() || '' : '';
+        if (streetFromInvite) setAddress((prev) => ({ ...prev, streetAddress: streetFromInvite }));
       } else {
         setInviteError(res.error || 'This invitation has expired or is invalid. Ask your club to send a new one.');
       }
@@ -88,6 +95,12 @@ export default function SetupInviteScreen() {
     if (!invite || !token) return;
     if (!firstName.trim() || !lastName.trim() || !password.trim()) {
       setError('Please fill in all required fields.');
+      return;
+    }
+    const nextAddressErrors = validateUserAddress(address);
+    setAddressErrors(nextAddressErrors);
+    if (Object.keys(nextAddressErrors).length > 0) {
+      setError('Please enter your full home address.');
       return;
     }
     if (password.length < 8) {
@@ -106,6 +119,7 @@ export default function SetupInviteScreen() {
       email: invite.email,
       password,
       phone: phone.trim() || undefined,
+      ...normalizeUserAddress(address),
       setupToken: token,
     });
     if (!result.success) setError(result.error || 'Could not create your account.');
@@ -161,6 +175,17 @@ export default function SetupInviteScreen() {
 
                 <Text style={styles.label}>Phone</Text>
                 <TextInput style={styles.input} value={phone} onChangeText={setPhone} placeholder="(optional)" placeholderTextColor={Colors.textMuted} keyboardType="phone-pad" autoComplete="tel" />
+
+                <AddressFields
+                  value={address}
+                  onChange={(next) => {
+                    setAddress(next);
+                    if (Object.keys(addressErrors).length > 0) setAddressErrors({});
+                  }}
+                  errors={addressErrors}
+                  labelStyle={styles.label}
+                  inputStyle={styles.input}
+                />
 
                 <Text style={styles.label}>Password *</Text>
                 <TextInput style={styles.input} value={password} onChangeText={setPassword} placeholder="At least 8 characters" placeholderTextColor={Colors.textMuted} secureTextEntry autoComplete="new-password" />

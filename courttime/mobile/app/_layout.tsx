@@ -24,6 +24,8 @@ import { Colors, FontFamily, FontSize } from '../src/constants/theme';
 import { TermsAcceptanceGate } from '../src/components/TermsAcceptanceGate';
 import { GeneralRulesAcceptanceGate } from '../src/components/GeneralRulesAcceptanceGate';
 import { MemberNumberGate } from '../src/components/MemberNumberGate';
+import { AddressGate } from '../src/components/AddressGate';
+import { needsAddressPrompt } from '../../shared/utils/userAddress';
 import { createRouteErrorBoundary } from '../src/components/RouteErrorBoundary';
 import { recordFirstAppUse } from '../src/utils/reviewPrompt';
 import {
@@ -37,7 +39,7 @@ import {
 export const ErrorBoundary = createRouteErrorBoundary('App Shell');
 
 function RootLayoutNav() {
-  const { isAuthenticated, isLoading, pendingTermsAcceptances, pendingGeneralRulesAcceptances } = useAuth();
+  const { user, isAuthenticated, isLoading, pendingTermsAcceptances, pendingGeneralRulesAcceptances } = useAuth();
   // expo-router types this as a 1-tuple when typed routes aren't generated;
   // the runtime value is the full segment array and these routes are nested.
   const segments: string[] = useSegments();
@@ -203,7 +205,8 @@ function RootLayoutNav() {
         and rules gates above, this one depends on the selected facility, which
         the member changes from inside the tabs.
       */}
-      {isAuthenticated && <MemberNumberGate />}
+      {/* One gate at a time: iOS won't present two Modals together. Address first. */}
+      {isAuthenticated && (needsAddressPrompt(user) ? <AddressGate /> : <MemberNumberGate />)}
     </>
   );
 }

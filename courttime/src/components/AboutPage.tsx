@@ -2,6 +2,7 @@ import { useNavigate } from 'react-router-dom';
 import { Button } from './ui/button';
 import { Card, CardContent } from './ui/card';
 import { ImageWithFallback } from './figma/ImageWithFallback';
+import { DemoVideo } from './DemoVideo';
 import logoImage from '../assets/courttime-logo.png';
 import {
   BadgeCheck,
@@ -13,6 +14,7 @@ import {
   ExternalLink,
   Lock,
   Mail,
+  Play,
   Shield,
   Sparkles,
   Users,
@@ -94,13 +96,24 @@ export function AboutPage() {
               </a>
             ))}
           </div>
-          <div className="flex flex-col sm:flex-row gap-4 justify-center">
+          <div className="mx-auto flex flex-col sm:max-w-lg sm:flex-row sm:flex-wrap gap-4 justify-center">
             <Button
               size="lg"
               onClick={() => navigate('/register/facility')}
               className="text-base px-8"
             >
               Register Your Facility
+            </Button>
+            <Button
+              size="lg"
+              variant="outline"
+              className="text-base px-8 bg-white/10 border-white text-white hover:bg-white/20"
+              asChild
+            >
+              <a href="#demo-video">
+                <Play aria-hidden="true" />
+                Watch the Demo
+              </a>
             </Button>
             <Button
               size="lg"
@@ -119,6 +132,17 @@ export function AboutPage() {
               <a href={demoRequestHref}>Request a Demo</a>
             </Button>
           </div>
+        </div>
+      </section>
+
+      {/* Demo video */}
+      <section id="demo-video" className="scroll-mt-28 sm:scroll-mt-16 bg-muted/30 py-16 sm:py-24 px-4 sm:px-6">
+        <div className="max-w-4xl mx-auto">
+          <h2 className="text-3xl font-bold text-center mb-4 text-green-800">See CourtTime in 2 Minutes</h2>
+          <p className="text-gray-600 text-center mb-10 max-w-2xl mx-auto">
+            A quick look at how members book courts and how staff run the club.
+          </p>
+          <DemoVideo />
         </div>
       </section>
 

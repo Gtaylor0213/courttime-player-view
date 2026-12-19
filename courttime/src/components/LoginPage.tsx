@@ -5,6 +5,7 @@ import { Input } from './ui/input';
 import { Label } from './ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
 import { ImageWithFallback } from './figma/ImageWithFallback';
+import { DemoVideo } from './DemoVideo';
 import { useAuth } from '../contexts/AuthContext';
 import { ExternalLink, Eye, EyeOff } from 'lucide-react';
 import logoImage from '../assets/courttime-logo.png';
@@ -62,12 +63,15 @@ export function LoginPage() {
         />
         <div className="absolute inset-0 bg-black/40" />
         <div className="absolute inset-0 z-10 flex flex-col justify-center items-center px-12 text-white text-center">
-          <h1 className="text-4xl font-bold mb-6">CourtTime</h1>
-          <p className="text-xl mb-8 leading-relaxed max-w-lg">
+          <h1 className="text-4xl font-bold mb-4">CourtTime</h1>
+          <p className="text-xl mb-6 leading-relaxed max-w-lg">
             Book your favorite courts with ease. From tennis to pickleball,
             find and reserve the perfect space for your game.
           </p>
-          <div className="flex flex-col items-center space-y-4 text-center">
+          <div className="mb-6 w-full max-w-md">
+            <DemoVideo />
+          </div>
+          <div className="flex flex-col items-center space-y-2 text-center">
             <div className="flex items-center justify-center gap-3">
               <div className="w-2 h-2 bg-green-400 rounded-full" />
               <span>Instant booking confirmation</span>
@@ -83,7 +87,7 @@ export function LoginPage() {
           </div>
           <button
             onClick={() => navigate('/about')}
-            className="mt-8 inline-flex items-center gap-2 rounded-lg border-2 border-white px-6 py-3 text-white font-medium transition-colors duration-200 hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
+            className="mt-6 inline-flex items-center gap-2 rounded-lg border-2 border-white px-6 py-3 text-white font-medium transition-colors duration-200 hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
           >
             Learn More
             <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
